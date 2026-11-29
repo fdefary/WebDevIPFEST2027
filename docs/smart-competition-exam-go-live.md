@@ -8,7 +8,7 @@ This repository is **public**. Do not add passwords, private keys, participant d
 
 ## Read first
 
-- **Do not practise with real team accounts.** Each team gets one exam attempt, and the admin page has no reset. Opening the exam page while the team's time window is open starts the attempt.
+- **Do not practise with real team accounts.** Each team gets one exam attempt, and the admin page has no reset. Pressing **Start Exam** starts the attempt; opening or reloading the page does not. After Start, the page also loads up to three upcoming questions, without answer keys, so it can show the next one while a reply is slow.
 - **Use clearly named test teams and test packets on the live site.** A packet that was ever assigned or used cannot be removed. Test teams appear in the admin team list.
 - **Merging to `main` publishes only the website.** Functions, Rules, and indexes are deployed separately.
 - **A pull request preview uses the live Firebase project.** Only `localhost` and `127.0.0.1` in development mode use the emulators.
@@ -84,6 +84,8 @@ Run from the repository root, using code that includes the latest `main`. Read t
 
 5. **Merge to `main`** to publish the website.
 
+**Functions must be live before the website.** The page sends warm-up requests that older exam Functions do not recognise; an older `submitExam` would treat one as a real submit for a team on question 30.
+
 **Never run `firebase deploy --only functions` without names.** It would also deploy the paused certificate and email Functions.
 
 ## 5. Live testing
@@ -95,6 +97,8 @@ Use at least three test teams that submit at the same time (one exam time slot).
 | Admin signs in and reaches the exam admin page | |
 | Packet import, review, save, and preview, including images | |
 | Test teams sign in and see Start Test only during their window | |
+| Opening the exam page shows the Start screen, and no attempt exists until Start Exam is pressed | |
+| With a slow reply, the next question appears, its Submit button unlocks once confirmed, and typed answers match the export | |
 | Question images load for each team | |
 | Refresh keeps the current question and typed answer | |
 | A short loss of connection reconnects correctly | |
@@ -112,7 +116,7 @@ Use at least three test teams that submit at the same time (one exam time slot).
 - [ ] Assign each approved team a packet and a time window.
 - [ ] Preview each packet.
 
-A team can have only one session. An assigned session cannot be moved to another team, and its packet cannot change after the team starts.
+A team can have only one session. An assigned session cannot be moved to another team, and its packet and opening time cannot change after the team starts.
 
 ## 7. Exam day (12 December 2026)
 

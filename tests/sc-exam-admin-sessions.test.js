@@ -325,6 +325,19 @@ test('locks the packet once the team has started, and unlocks the form for a new
   assert.equal(page.$('session-packet').disabled, false)
 })
 
+test('locks the opening time once the team has started, but not the closing time', async () => {
+  const page = await openAdmin({ attempts: [attemptFor('in_progress')] })
+  page.edit(0)
+  assert.equal(page.$('session-opens').disabled, true)
+  assert.equal(page.$('session-closes').disabled, false)
+  assert.match(page.$('session-message').textContent, /opening time.*closing time/i)
+  page.$('session-reset').click()
+  assert.equal(page.$('session-opens').disabled, false)
+  const fresh = await openAdmin()
+  fresh.edit(0)
+  assert.equal(fresh.$('session-opens').disabled, false)
+})
+
 test('leaves the packet editable before the team starts and for drafts', async () => {
   const page = await openAdmin({ attempts: [attemptFor('submitted')] })
   page.edit(1)

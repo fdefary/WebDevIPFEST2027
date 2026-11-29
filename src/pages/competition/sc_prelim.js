@@ -7,6 +7,12 @@ const LOGIN_PAGE = 'loginsc.html'
 // Timed answers are sent this long before the server deadline to cover network and processing delay.
 // The server rejects late answers, so raise this if slow connections still miss it.
 const SUBMIT_LEAD_MS = 1500
+// While a sent answer is unanswered, how often to ask which question the server is on.
+const SLOW_REPLY_MS = 5000
+// The functions an exam uses besides getParticipantExamState. Each starts up on its own, which can be
+// slow, and an idle one can shut down again.
+const WARM_FUNCTIONS = ['advanceExamQuestion', 'saveParticipantDraft', 'submitExam', 'getExamAssetUrl']
+const WARM_AGAIN_MS = 5 * 60_000
 const WARN_SECONDS = 10
 const DANGER_SECONDS = 5
 const DRAFT_IDLE_MS = 500
@@ -23,12 +29,20 @@ let timerId = null
 let saveId = null
 let reloadId = null
 let advancing = false
+// Changes whenever the page stops waiting for a sent answer, so a late reply to it is ignored.
+let sendId = 0
+let slowId = null
 // Whether the team has typed in the current question's box since this page showed it.
 let edited = false
 let draftPendingSince = null
 let retryMs = RETRY_FIRST_MS
 let assetLoad = 0
 let signedInEmail = ''
+// The latest question the server has reported. The page can be ahead of it: see showAhead().
+let confirmed = 0
+let warmedAt = null
+// Question images by asset path, so that one loaded early is not requested again.
+const images = new Map()
 
 function showMessage(text, kind = 'info') {
   const box = byId('exam-status')
@@ -87,35 +101,62 @@ function renderAnswer(question, answer) {
   byId('exam-continue').textContent = submitLabel(question.number, state.questionCount)
 }
 
-async function loadAssets(paths, load) {
-  for (const path of paths) {
-    try {
-      const { url } = await call('getExamAssetUrl', { path })
-      if (load !== assetLoad) return
+function questionImage(path) {
+  if (!images.has(path)) {
+    const loading = call('getExamAssetUrl', { path }).then(({ url }) => {
       const image = document.createElement('img')
       image.src = url
       image.alt = 'Question illustration'
       image.className = 'img-fluid rounded mb-2'
       image.style.maxHeight = '360px'
+      return image
+    })
+    loading.catch(() => images.delete(path))
+    images.set(path, loading)
+  }
+  return images.get(path)
+}
+
+async function loadAssets(paths, load) {
+  for (const path of paths) {
+    try {
+      const image = await questionImage(path)
+      if (load !== assetLoad) return
       byId('question-assets').append(image)
     } catch (error) { console.error('Cannot load question asset', error) }
   }
 }
 
-// The server only moves forward, so an earlier question or a reopened exam is a late reply.
+// A request that does nothing but start a function. One that fails is tried again at the next check.
+function warmUp() {
+  if (warmedAt !== null && Date.now() - warmedAt < WARM_AGAIN_MS) return
+  warmedAt = Date.now()
+  for (const name of WARM_FUNCTIONS) call(name, { warmup: true }).catch(() => { warmedAt = null })
+}
+
+// The server only moves forward, so a question before its latest one, or a reopened exam, is a late
+// reply. A question shown early does not count: the server may turn out to be behind it.
 function isStale(next) {
   if (state?.status === 'submitted') return next.status !== 'submitted'
-  return state?.status === 'in_progress' && next.status === 'in_progress' && next.questionNumber < state.questionNumber
+  if (state?.status !== 'in_progress') return false
+  return next.status === 'ready' || (next.status === 'in_progress' && next.questionNumber < confirmed)
 }
 
 function renderQuestion(next) {
   if (isStale(next)) return
   const sameQuestion = state?.status === 'in_progress' && next.status === 'in_progress'
     && state.questionNumber === next.questionNumber
+  // A question shown early goes on waiting for the server. Its confirmation, or another question, ends the wait.
+  if (!next.provisional && (!sameQuestion || state?.provisional)) stopWaiting()
   state = next
-  clearTimeout(reloadId)
-  retryMs = RETRY_FIRST_MS
+  if (!next.provisional) {
+    clearTimeout(reloadId)
+    retryMs = RETRY_FIRST_MS
+    if (next.status === 'in_progress') confirmed = next.questionNumber
+    if (['ready', 'scheduled', 'in_progress'].includes(next.status)) warmUp()
+  }
   byId('exam-account').classList.add('d-none')
+  byId('exam-ready').classList.add('d-none')
   if (next.status === 'submitted') return showFinished()
   if (next.status === 'scheduled') {
     byId('exam-panel').classList.remove('d-none')
@@ -126,6 +167,17 @@ function renderQuestion(next) {
     return
   }
   if (next.status === 'closed') return showFinished('The session closed before an attempt could be started.')
+  if (next.status === 'ready') {
+    byId('exam-note').classList.remove('d-none')
+    byId('exam-panel').classList.remove('d-none')
+    byId('exam-question').classList.add('d-none')
+    byId('exam-status').classList.add('d-none')
+    byId('exam-ready').classList.remove('d-none')
+    byId('exam-ready-count').textContent = String(next.questionCount)
+    byId('exam-ready-closes').textContent = new Date(next.closesAtMs).toLocaleString()
+    reloadId = setTimeout(() => loadState(false), 10000)
+    return
+  }
 
   byId('exam-note').classList.remove('d-none')
   byId('exam-panel').classList.remove('d-none')
@@ -146,7 +198,16 @@ function renderQuestion(next) {
     // What is on screen is newer than the server's draft: keep it and save it again.
     scheduleDraftSave()
   }
-  if (!advancing) setControlsDisabled(false)
+  const button = byId('exam-continue')
+  if (next.provisional) {
+    // The team can type, but the server only accepts a submit for the question it is on.
+    setControlsDisabled(false)
+    button.disabled = true
+    button.textContent = 'Waiting for server…'
+  } else if (!advancing) {
+    setControlsDisabled(false)
+    button.textContent = submitLabel(next.questionNumber, next.questionCount)
+  }
   const formula = byId('question-formula')
   formula.replaceChildren()
   if (next.question.formulaLatex) {
@@ -161,6 +222,22 @@ function renderQuestion(next) {
     assets.replaceChildren()
     loadAssets(paths, ++assetLoad)
   }
+  for (const path of (next.upcoming || []).flatMap((question) => question.assets || [])) {
+    questionImage(path).catch(() => {})
+  }
+}
+
+// Shows the next of the questions loaded ahead, without waiting for the server. `remainingMs` must not
+// be longer than the server will allow. Returns false when there is none left to show.
+function showAhead(remainingMs) {
+  const [ahead, ...upcoming] = state.upcoming || []
+  if (!ahead) return false
+  const { durationMs, ...question } = ahead
+  renderQuestion({
+    ...state, provisional: true, questionNumber: question.number, question, upcoming,
+    answer: '', remainingMs: remainingMs ?? durationMs
+  })
+  return true
 }
 
 function startTimer(remainingMs) {
@@ -186,6 +263,7 @@ function showBlocked(error) {
   state = null
   byId('exam-note').classList.add('d-none')
   byId('exam-question').classList.add('d-none')
+  byId('exam-ready').classList.add('d-none')
   // The two replies assertTeamLeader gives in functions/src/exam/service.js.
   const notATeam = error.code === 'functions/permission-denied' || error.message === 'Registered team not found.'
   const reason = notATeam ? 'This account isn’t a registered team.' : error.message
@@ -198,12 +276,13 @@ async function logOut() {
   window.location.href = LOGIN_PAGE
 }
 
-async function loadState(resume = true) {
+// `start` is only true for the team's own press of Start Exam: a retry never starts the exam.
+async function loadState(resume = true, start = false) {
   clearTimeout(reloadId)
   try {
-    const next = await call('getParticipantExamState', { resume })
-    // While an answer is being sent, a reply for the same question must not unlock it.
-    if (advancing && state && next.questionNumber === state.questionNumber) return
+    const next = await call('getParticipantExamState', start ? { resume, start } : { resume })
+    // While an answer is being sent, a reply still on that question must not unlock it.
+    if (advancing && state && next.questionNumber === confirmed) return
     renderQuestion(next)
   } catch (error) {
     if (state?.status === 'submitted') return
@@ -228,17 +307,31 @@ function scheduleDraftSave() {
 
 async function saveDraft() {
   draftPendingSince = null
-  if (!state || state.status !== 'in_progress' || advancing) return
+  if (!state || state.status !== 'in_progress' || (advancing && !state.provisional)) return
   const response = currentResponse()
   if (tooManyWords(state.question, response)) return
+  // The server refuses a draft until it reaches the question. The draft is saved again once it is confirmed.
+  const early = state.provisional
   try {
     const result = await call('saveParticipantDraft', { questionNumber: state.questionNumber, response })
-    if (!result.saved) await loadState(false)
+    if (!result.saved && !early) await loadState(false)
   } catch (error) { console.warn('Draft save will be retried on the next edit or refresh.', error) }
 }
 
 async function advance(byTimer = false) {
-  if (advancing || !state || state.status !== 'in_progress') return
+  if (!state || state.status !== 'in_progress') return
+  if (state.provisional) {
+    if (!byTimer) return
+    clearInterval(timerId)
+    // The server records its saved draft when this question's time runs out, so send it one last time.
+    clearTimeout(saveId)
+    if (!isUntouched()) saveDraft()
+    // The server times this question from the last one's deadline, which is SUBMIT_LEAD_MS after now.
+    const nextMs = state.upcoming?.[0]?.durationMs
+    if (nextMs) showAhead(nextMs + SUBMIT_LEAD_MS)
+    return
+  }
+  if (advancing) return
   const response = currentResponse()
   const tooLong = tooManyWords(state.question, response)
   if (tooLong && !byTimer) {
@@ -249,22 +342,60 @@ async function advance(byTimer = false) {
   clearTimeout(saveId)
   clearInterval(timerId)
   setControlsDisabled(true)
+  byId('exam-continue').textContent = 'Sending answer…'
+  const id = ++sendId
+  checkWhileSending(id)
   try {
     // A too-long or untouched empty answer is left out, so the server uses the last saved draft.
-    const next = await call(state.questionNumber === state.questionCount ? 'submitExam' : 'advanceExamQuestion', {
+    const sent = call(state.questionNumber === state.questionCount ? 'submitExam' : 'advanceExamQuestion', {
       questionNumber: state.questionNumber, ...(leaveOut ? {} : { response })
     })
-    renderQuestion(next)
+    // The server cannot start the next question before now, so its full time from now is safe to show.
+    showAhead()
+    const next = await sent
+    if (id === sendId) renderQuestion(next)
   } catch (error) {
+    if (id !== sendId) return
     showMessage(byTimer ? 'Reconnecting. The server timer will continue and advance the exam when available.' : (error?.message || 'Could not save the answer. Reconnecting…'), 'warning')
     clearTimeout(reloadId)
     reloadId = setTimeout(() => loadState(false), 1200)
   } finally {
-    advancing = false
-    if (state?.status === 'in_progress') setControlsDisabled(false)
+    if (id === sendId) {
+      stopWaiting()
+      if (state?.status === 'in_progress' && !state.provisional) setControlsDisabled(false)
+    }
   }
 }
 
+// A reply can be slow, for example while a function starts. A check that finds the server on
+// another question shows it without waiting. The send is not cancelled: it may still arrive.
+function checkWhileSending(id) {
+  slowId = setTimeout(async () => {
+    await loadState(false)
+    if (id === sendId) checkWhileSending(id)
+  }, SLOW_REPLY_MS)
+}
+
+function stopWaiting() {
+  if (!advancing) return
+  advancing = false
+  sendId += 1
+  clearTimeout(slowId)
+  if (state?.status === 'in_progress' && !state.provisional) {
+    byId('exam-continue').textContent = submitLabel(state.questionNumber, state.questionCount)
+  }
+}
+
+async function startExam() {
+  const button = byId('exam-start')
+  button.disabled = true
+  button.textContent = 'Starting…'
+  await loadState(false, true)
+  button.disabled = false
+  button.textContent = 'Start Exam'
+}
+
+byId('exam-start').addEventListener('click', startExam)
 byId('exam-continue').addEventListener('click', () => advance(false))
 function onAnswerInput() {
   edited = true

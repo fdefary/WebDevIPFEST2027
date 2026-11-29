@@ -80,6 +80,11 @@ async function assignExamSession(db, auth, input = {}) {
     if (previous && previous.packetId !== packetId && attempt?.exists) {
       throw examError('failed-precondition', 'The team has already started this exam, so its packet can no longer be changed.')
     }
+    // Question timers run from the start of the attempt, so a later opening time would hide the exam without
+    // pausing it. Compared to the minute, because that is all the admin form keeps.
+    if (previous && attempt?.exists && Math.floor(timestampMs(previous.opensAt) / 60_000) !== Math.floor(opensAtMs / 60_000)) {
+      throw examError('failed-precondition', 'The team has already started this exam, so its opening time can no longer be changed.')
+    }
 
     const now = new Date()
     const updated = {
@@ -274,17 +279,28 @@ async function getParticipantContext(db, auth, includeSystemKeys = false) {
   }
 }
 
+// How far past its current question a team's browser may load, so it can show the next one while the server is slow.
+const QUESTIONS_AHEAD = 3
+
+function loadedQuestionNumbers(current, count = 30) {
+  return Array.from({ length: Math.min(QUESTIONS_AHEAD, count - current) + 1 }, (_, index) => current + index)
+}
+
 async function participantState(context, attempt) {
   if (attempt.status !== 'in_progress') {
     return { status: 'submitted', submissionReason: attempt.submissionReason || 'submitted' }
   }
-  const questionSnap = await context.packetRef.collection('Questions').doc(String(attempt.questionNumber)).get()
+  const [questionSnap, ...upcomingSnaps] = await Promise.all(loadedQuestionNumbers(attempt.questionNumber, context.questions.length)
+    .map((number) => context.packetRef.collection('Questions').doc(String(number)).get()))
   if (!questionSnap.exists) throw examError('failed-precondition', 'The active question is unavailable.')
   const question = questionSnap.data()
   return {
     status: 'in_progress', sessionId: context.sessionId,
     questionNumber: attempt.questionNumber, questionCount: context.questions.length,
     question: participantQuestion(question), answer: attempt.drafts[attempt.questionNumber] ?? '',
+    upcoming: upcomingSnaps.filter((snap) => snap.exists).map((snap) => ({
+      ...participantQuestion(snap.data()), durationMs: questionDurationMs(context.questions[snap.data().number - 1].category)
+    })),
     questionStartedAtMs: attempt.questionStartedAtMs,
     questionDeadlineMs: attempt.questionDeadlineMs,
     // Measured now, so time spent in transactions and reads is not handed back to the countdown.
@@ -311,7 +327,8 @@ async function getParticipantExamState(db, auth, input = {}) {
       transaction.get(attemptRef), transaction.get(packetRef)
     ])
     if (!attemptSnap.exists) {
-      if (nowMs >= context.closesAtMs) return null
+      // Only the team's confirmation starts the question timers; opening or reloading the page does not.
+      if (nowMs >= context.closesAtMs || input.start !== true) return null
       const initial = {
         teamId: context.teamId, sessionId: context.sessionId, status: 'in_progress',
         questionNumber: 1, questionStartedAtMs: nowMs, questionDeadlineMs: Math.min(
@@ -345,11 +362,15 @@ async function getParticipantExamState(db, auth, input = {}) {
     return next
   })
 
-  if (!attempt) return { status: 'closed', closesAtMs: context.closesAtMs }
+  if (!attempt) {
+    return nowMs < context.closesAtMs
+      ? { status: 'ready', opensAtMs: context.opensAtMs, closesAtMs: context.closesAtMs, questionCount: context.questions.length }
+      : { status: 'closed', closesAtMs: context.closesAtMs }
+  }
   return participantState(context, attempt)
 }
 
-// For the team dashboard. It only reads: getParticipantExamState would start the attempt.
+// For the team dashboard. It only reads, and sends no questions.
 async function getParticipantExamSchedule(db, auth) {
   const context = await getParticipantContext(db, auth)
   const nowMs = Date.now()
@@ -381,10 +402,20 @@ async function authorizeExamAssetAccess(db, auth, assetPath) {
   const context = await getParticipantContext(db, auth)
   const attempt = await db.collection('SC_ExamAttempts').doc(context.teamId).get()
   if (!attempt.exists || attempt.data().status !== 'in_progress') throw examError('permission-denied', 'Exam asset access is unavailable.')
-  const number = attempt.data().questionNumber
-  const question = await context.packetRef.collection('Questions').doc(String(number)).get()
-  if (!question.exists || !question.data().assets?.includes(assetPath)) throw examError('permission-denied', 'Exam asset access is unavailable.')
+  const loaded = await Promise.all(loadedQuestionNumbers(attempt.data().questionNumber)
+    .map((number) => context.packetRef.collection('Questions').doc(String(number)).get()))
+  if (!loaded.some((question) => question.exists && question.data().assets?.includes(assetPath))) {
+    throw examError('permission-denied', 'Exam asset access is unavailable.')
+  }
   return assetPath
+}
+
+// Called from the Start screen so that each function, and its database connection, is running before it is
+// needed. It reads a document that does not exist and changes nothing.
+async function warmUpExam(db, auth) {
+  if (!auth) throw examError('unauthenticated', 'Sign-in required.')
+  await db.collection('SC_ExamSessions').doc('warmup').get()
+  return { warm: true }
 }
 
 function validateParticipantAnswer(question, response) {
@@ -638,5 +669,5 @@ module.exports = {
   reconcileAttempt, advanceAttemptQuestion, validateSessionWindow, assertTeamSession,
   createExamPacket, listExamPackets, getAdminExamPacket, removeExamPacket, assignExamSession,
   getAdminExamData, exportExamSubmissions, getParticipantExamState, saveParticipantDraft, advanceExamQuestion, submitExam,
-  authorizeExamAssetAccess, finalizeExpiredExamAttempts, participantState, getParticipantExamSchedule
+  authorizeExamAssetAccess, finalizeExpiredExamAttempts, participantState, getParticipantExamSchedule, warmUpExam
 }

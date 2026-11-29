@@ -52,6 +52,12 @@
 				<div class="text-center d-none" id="exam-account">
 					<button type="button" class="scp-finished-btn" id="exam-switch-account"><i class="bi bi-box-arrow-right"></i> Log Out</button>
 				</div>
+				<div class="accordion-item p-4 rounded-3 text-center d-none" id="exam-ready">
+					<h2 class="h5 mb-3">Ready to start?</h2>
+					<p class="mb-2">The exam has <span id="exam-ready-count">30</span> questions. The first timer starts when you press <strong>Start Exam</strong>, and the timers cannot be paused.</p>
+					<p class="mb-4">The exam closes at <strong id="exam-ready-closes"></strong>.</p>
+					<button type="button" class="btn btn-primary rounded-pill px-4" id="exam-start">Start Exam</button>
+				</div>
 				<article class="accordion-item p-4 rounded-3" id="exam-question">
 					<div class="d-flex justify-content-between align-items-center mb-3">
 						<h2 class="h5 mb-0" id="question-heading"></h2>

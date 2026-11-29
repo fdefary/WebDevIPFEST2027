@@ -504,9 +504,10 @@ function renderSessions() {
       byId('session-team').disabled = Boolean(session.teamId)
       // The server refuses this change too; the export pairs answers with the session's packet.
       byId('session-packet').disabled = Boolean(attempt)
+      byId('session-opens').disabled = Boolean(attempt)
       byId('session-heading').scrollIntoView({ behavior: 'smooth' })
       sessionMessage(attempt
-        ? 'This team has already started, so its packet can no longer be changed. You can still change the times.'
+        ? 'This team has already started, so its packet and opening time can no longer be changed. You can still change the closing time.'
         : 'Session loaded into the form. Update the packet or times, then save. An assigned team stays fixed.', 'info')
     })
     const preview = document.createElement('button')
@@ -549,6 +550,7 @@ byId('session-reset').addEventListener('click', () => {
   byId('session-id').value = ''
   byId('session-team').disabled = false
   byId('session-packet').disabled = false
+  byId('session-opens').disabled = false
   renderTeamOptions('')
   sessionMessage('', 'info')
   byId('session-message').classList.add('d-none')

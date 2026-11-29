@@ -117,6 +117,7 @@ exports.issueAttendanceCertificate = onCall({ region: 'asia-southeast2' }, async
 function examCall(operation) {
   return onCall({ region: 'asia-southeast2' }, async (request) => {
     try {
+      if (request.data?.warmup === true) return await examService.warmUpExam(admin.firestore(), request.auth)
       return await operation(admin.firestore(), request.auth, request.data || {})
     } catch (error) {
       if (error instanceof HttpsError) throw error
@@ -137,6 +138,7 @@ exports.getAdminExamData = examCall((db, auth) => examService.getAdminExamData(d
 exports.exportExamSubmissions = examCall((db, auth, data) => examService.exportExamSubmissions(db, auth, data))
 exports.getExamAssetUrl = onCall({ region: 'asia-southeast2' }, async (request) => {
   try {
+    if (request.data?.warmup === true) return await examService.warmUpExam(admin.firestore(), request.auth)
     const path = await examService.authorizeExamAssetAccess(admin.firestore(), request.auth, request.data?.path)
     return { url: await examAssetUrl(admin.storage().bucket().file(path)) }
   } catch (error) {

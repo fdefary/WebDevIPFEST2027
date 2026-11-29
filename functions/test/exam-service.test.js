@@ -18,7 +18,9 @@ const {
   advanceExamQuestion,
   removeExamPacket,
   participantState,
-  getParticipantExamSchedule
+  getParticipantExamSchedule,
+  authorizeExamAssetAccess,
+  warmUpExam
 } = require('../src/exam/service')
 
 test('allows only the Smart Competition manager claims', () => {
@@ -151,8 +153,8 @@ test('reports the time left when the reply is built, not when the request starte
   t.mock.timers.enable({ apis: ['Date'], now: 1000 })
   const context = {
     sessionId: 'session-1', questions, closesAtMs: 999999,
-    packetRef: { collection: () => ({ doc: () => ({ get: async () => {
-      t.mock.timers.tick(400)
+    packetRef: { collection: () => ({ doc: (id) => ({ get: async () => {
+      if (id === '1') t.mock.timers.tick(400)
       return { exists: true, data: () => ({ number: 1, question: 'Question', category: 'Short Answer' }) }
     } }) }) }
   }
@@ -293,7 +295,27 @@ test('allows the packet to change until the team starts its attempt', async () =
   assert.equal(db.records['SC_ExamSessions/session-1'].packetId, 'packet-2')
 })
 
-test('blocks a packet change once the team has started, but still allows new times', async () => {
+// The question timer runs from the start of the attempt, so a later opening time would not pause it.
+test('blocks a new opening time once the team has started', async () => {
+  const db = memoryDb(assignedRecords({ 'SC_ExamAttempts/team-1': { sessionId: 'session-1', status: 'in_progress' } }))
+  await assert.rejects(assignExamSession(db, examAdminAuth,
+    { sessionId: 'session-1', packetId: 'packet-1', teamId: 'team-1', opensAtMs: 60_000, closesAtMs: 90_000 }),
+  { code: 'failed-precondition', message: /already started.*opening time/i })
+  assert.deepEqual(db.written, [])
+})
+
+// The admin form keeps times to the minute, so saving a new closing time sends the opening time without its seconds.
+test('accepts the opening time without its seconds after the team has started', async () => {
+  const db = memoryDb(assignedRecords({
+    'SC_ExamSessions/session-1': { packetId: 'packet-1', teamId: 'team-1', opensAt: new Date(125_500), closesAt: new Date(200_000) },
+    'SC_ExamAttempts/team-1': { sessionId: 'session-1', status: 'in_progress' }
+  }))
+  await assignExamSession(db, examAdminAuth,
+    { sessionId: 'session-1', packetId: 'packet-1', teamId: 'team-1', opensAtMs: 120_000, closesAtMs: 300_000 })
+  assert.equal(db.records['SC_ExamSessions/session-1'].closesAt.getTime(), 300_000)
+})
+
+test('blocks a packet change once the team has started, but still allows a new closing time', async () => {
   const db = memoryDb(assignedRecords({ 'SC_ExamAttempts/team-1': { sessionId: 'session-1', status: 'submitted' } }))
   await assert.rejects(editSession(db, 'packet-2'), { code: 'failed-precondition', message: /already started.*packet/i })
   assert.deepEqual(db.written, [])
@@ -356,4 +378,66 @@ test('requires a registered leader before any participant exam operation', async
   await assert.rejects(getParticipantExamState(null, null), { code: 'unauthenticated' })
   await assert.rejects(saveParticipantDraft(null, null, {}), { code: 'unauthenticated' })
   await assert.rejects(advanceExamQuestion(null, null, {}), { code: 'unauthenticated' })
+})
+
+const teamAuth = { uid: 'team-1' }
+function startableRecords(extra = {}) {
+  const now = Date.now()
+  const categories = packetWithoutTolerance()
+  return assignedRecords({
+    'SC_ExamSessions/session-1': { packetId: 'packet-1', teamId: 'team-1', opensAt: new Date(now - 60_000), closesAt: new Date(now + 600_000) },
+    ...Object.fromEntries(categories.map((question) => [`SC_ExamPackets/packet-1/Questions/${question.number}`,
+      { ...question, assets: [`SC_ExamAssets/a/q${question.number}.png`] }])),
+    ...extra
+  })
+}
+
+test('does not start an attempt until the team confirms', async () => {
+  const db = memoryDb(startableRecords())
+  const reply = await getParticipantExamState(db, teamAuth, { resume: true })
+  assert.equal(reply.status, 'ready')
+  assert.equal(reply.questionCount, 30)
+  assert.ok(reply.closesAtMs > Date.now())
+  assert.doesNotMatch(JSON.stringify(reply), /Question d/, 'no question is sent before the timer starts')
+  assert.deepEqual(db.written, [])
+})
+
+test('starts on confirmation and sends at most three questions ahead, without answer keys', async () => {
+  const db = memoryDb(startableRecords())
+  const reply = await getParticipantExamState(db, teamAuth, { start: true })
+  assert.equal(reply.status, 'in_progress')
+  assert.equal(reply.questionNumber, 1)
+  assert.equal(db.records['SC_ExamAttempts/team-1'].status, 'in_progress')
+  assert.deepEqual(reply.upcoming.map((question) => [question.number, question.durationMs]), [[2, 14_000], [3, 14_000], [4, 14_000]])
+  assert.doesNotMatch(JSON.stringify(reply), /Answer d/)
+})
+
+test('sends only the questions that are left near the end of the packet', async () => {
+  const context = {
+    sessionId: 'session-1', questions: packetWithoutTolerance(), closesAtMs: 999999,
+    packetRef: { collection: () => ({ doc: (id) => ({ get: async () => (
+      { exists: true, data: () => ({ number: Number(id), question: 'Question', category: 'Calculation' }) }) }) }) }
+  }
+  const reply = await participantState(context, attempt({ questionNumber: 29, questionDeadlineMs: 15000 }))
+  assert.deepEqual(reply.upcoming.map((question) => question.number), [30])
+})
+
+test('shows a team images for its current question and the three after it only', async () => {
+  const db = memoryDb(startableRecords({
+    'SC_ExamAttempts/team-1': { sessionId: 'session-1', status: 'in_progress', questionNumber: 5 }
+  }))
+  for (const number of [5, 8]) {
+    const path = `SC_ExamAssets/a/q${number}.png`
+    assert.equal(await authorizeExamAssetAccess(db, teamAuth, path), path)
+  }
+  for (const number of [4, 9]) {
+    await assert.rejects(authorizeExamAssetAccess(db, teamAuth, `SC_ExamAssets/a/q${number}.png`), { code: 'permission-denied' })
+  }
+})
+
+test('warms up for signed-in users only, and writes nothing', async () => {
+  const db = memoryDb(assignedRecords())
+  await assert.rejects(warmUpExam(db, null), { code: 'unauthenticated' })
+  assert.deepEqual(await warmUpExam(db, teamAuth), { warm: true })
+  assert.deepEqual(db.written, [])
 })
