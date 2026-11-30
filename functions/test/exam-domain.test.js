@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { validatePacketQuestions, parseListItems, gradeListAnswer, gradeCalculation, questionDurationMs, categoryForQuestion } = require('../src/exam/domain')
+const { validatePacketQuestions, questionDurationMs, categoryForQuestion } = require('../src/exam/domain')
 
 const categories = [
   ...Array(20).fill('Short Answer'),
@@ -34,48 +34,17 @@ test('rejects missing, duplicated, or out-of-order packet questions', () => {
   assert.throws(() => validatePacketQuestions(wrongCategory), /category|order/i)
 })
 
-test('parses comma-separated list answers with quoted commas', () => {
-  assert.deepEqual(parseListItems('alpha, "Washington, D.C.", beta'), ['alpha', 'Washington, D.C.', 'beta'])
+test('accepts blank or missing answers, which judges mark by hand', () => {
+  const questions = packet()
+  for (const question of questions) question.answer = ''
+  delete questions[28].answer
+  assert.equal(validatePacketQuestions(questions), true)
 })
 
-test('rejects malformed quoting in comma-separated answers', () => {
-  assert.throws(() => parseListItems('alpha, "unfinished'), /quote/i)
-})
-
-test('grades list answers as an unordered all-or-nothing set', () => {
-  assert.deepEqual(gradeListAnswer('beta, "Washington, D.C.", alpha', 'alpha, beta, "Washington, D.C."'), { verdict: 'Correct' })
-  assert.deepEqual(gradeListAnswer('alpha, beta', 'alpha, beta, gamma'), { verdict: 'Incorrect' })
-  assert.deepEqual(gradeListAnswer('', 'alpha'), { verdict: 'Incorrect' })
-  assert.deepEqual(gradeListAnswer('"unfinished', 'alpha'), { verdict: 'Incorrect' })
-})
-
-test('grades a single numeric response within an inclusive tolerance', () => {
-  assert.deepEqual(gradeCalculation('10.5', '10 m', 0.5), { verdict: 'Correct' })
-  assert.deepEqual(gradeCalculation('10.5001', '10 m', 0.5), { verdict: 'Incorrect' })
-})
-
-test('accepts answers exactly on the tolerance limit despite binary rounding', () => {
-  for (const [response, key, tolerance] of [
-    ['0.4', '0.3', 0.1], ['0.2', '0.3', 0.1], ['1.15', '1.1 m', 0.05],
-    ['494074207.55', '494074207.5 STB', 0.05], ['494074207.45', '494074207.5 STB', 0.05], ['-0.4', '-0.3', 0.1]
-  ]) {
-    assert.deepEqual(gradeCalculation(response, key, tolerance), { verdict: 'Correct' }, `${response} against ${key} ± ${tolerance}`)
-  }
-})
-
-test('still rejects answers beyond the tolerance limit, however slightly', () => {
-  for (const [response, key, tolerance] of [
-    ['0.4000001', '0.3', 0.1], ['494074207.551', '494074207.5 STB', 0.05], ['494074207', '494074207.5 STB', 0.05],
-    ['0.30000001', '0.3', 0], ['4633.2', '4632 psi', 0.05]
-  ]) {
-    assert.deepEqual(gradeCalculation(response, key, tolerance), { verdict: 'Incorrect' }, `${response} against ${key} ± ${tolerance}`)
-  }
-})
-
-test('rejects non-numeric participant input and invalid grading tolerances', () => {
-  assert.deepEqual(gradeCalculation('10 m', '10 m', 0), { verdict: 'Incorrect' })
-  assert.throws(() => gradeCalculation('10', 'ten', 0), /answer key/i)
-  assert.throws(() => gradeCalculation('10', '10', -1), /tolerance/i)
+test('rejects an answer that is not text', () => {
+  const questions = packet()
+  questions[0].answer = 12
+  assert.throws(() => validatePacketQuestions(questions), /Question 1.*answer.*text/i)
 })
 
 test('uses the fixed duration for each exact question category', () => {

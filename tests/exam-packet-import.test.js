@@ -128,6 +128,43 @@ test('joins pieces that touch on the page without adding spaces inside words', (
   assert.equal(questions[0].answer, 'Air-filled')
 })
 
+// Positions from the question bank layout (made-up wording): a narrow No column, so question text
+// starts well left of the point halfway to its centred header, and an Answer column left blank.
+const bankHeader = [
+  run('No', 83.7, 623.5, 12.4), run('Question', 181.7, 623.5, 41.3),
+  run('Answer', 343, 623.5, 34.9), run('Category', 453.2, 623.5, 40.8)
+]
+
+test('reads the question bank layout with a narrow No column and a blank Answer column', () => {
+  const result = reconstructPacketRows([[...bankHeader,
+    run('9', 86.9, 601.8, 5.9), run('What is a long wedge-', 112.5, 601.8, 150), run('Short Answer', 442.5, 601.8, 62.1),
+    run('shaped tool used for? It reaches the column edge', 112.5, 588.9, 179),
+    run('10', 83.9, 541.4, 11.8), run('Give 3 cm² of', 112.5, 541.4, 90), run('Calculation', 447.8, 541.4, 51.7),
+    run('× 10⁻⁶ psi⁻¹.', 112.5, 528.5, 51.8)
+  ]])
+  assert.deepEqual(result.questions.map(({ number, question, answer, category }) => [number, question, answer, category]), [
+    [9, 'What is a long wedge-shaped tool used for? It reaches the column edge', '', 'Short Answer'],
+    [10, 'Give 3 cm² of × 10⁻⁶ psi⁻¹.', '', 'Calculation']
+  ])
+  assert.deepEqual(result.notices, [])
+})
+
+test('reads a filled-in answer in the question bank layout', () => {
+  const { questions } = reconstructPacketRows([[...bankHeader,
+    run('1', 86.9, 601.8, 5.9), run('Question wording', 112.5, 601.8, 150), run('Key', 303, 601.8, 20),
+    run('wording', 380, 601.8, 36), run('Short Answer', 442.5, 601.8, 62.1)
+  ]])
+  assert.deepEqual([questions[0].question, questions[0].answer], ['Question wording', 'Key wording'])
+})
+
+test('keeps the space around a dash that stands on its own at the end of a line', () => {
+  const { questions } = reconstructPacketRows([[...bankHeader,
+    run('1', 86.9, 601.8, 5.9), run('Pressure -', 112.5, 601.8, 60), run('Short Answer', 442.5, 601.8, 62.1),
+    run('volume', 112.5, 588.9, 40)
+  ]])
+  assert.equal(questions[0].question, 'Pressure - volume')
+})
+
 test('ends the table at text starting outside it and reports what it left out', () => {
   const result = reconstructPacketRows([[...realHeader,
     run('30', 85.1, 413.5, 15.8), run('Find the value', 119.3, 413.5, 90), run('46 psi', 301.8, 413.5, 48), run('Calculation', 430, 413.5, 66),
@@ -167,4 +204,20 @@ test('reads all 30 rows of the sample packet PDF exactly', {
       [index + 1, question, answer, categories[index]], `row ${index + 1}`)
   })
   assert.deepEqual(result.warnings, [])
+})
+
+// The question bank layout, with its Answer column blank. Local-only for the same reason.
+const bankPdf = 'docs/superpowers/specs/Package 1(3).pdf'
+const bankExpected = 'docs/superpowers/specs/package-1-3-expected.json'
+
+test('reads all 30 rows of the question bank sample PDF exactly', {
+  skip: !(existsSync(bankPdf) && existsSync(bankExpected)) && 'local sample files are not present'
+}, async () => {
+  const bytes = readFileSync(bankPdf)
+  const result = await parsePacketPdf({ arrayBuffer: async () => new Uint8Array(bytes).buffer })
+  const expected = JSON.parse(readFileSync(bankExpected, 'utf8'))
+  assert.deepEqual(result.questions.map(({ number, question, answer, category }) => [number, question, answer, category]),
+    expected.map((question, index) => [index + 1, question, '', categories[index]]))
+  assert.deepEqual(result.warnings, [])
+  assert.deepEqual(result.notices, [])
 })

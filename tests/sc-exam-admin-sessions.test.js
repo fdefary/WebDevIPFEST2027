@@ -121,7 +121,7 @@ async function openAdmin({ save = () => ({ sessionId: 'saved' }), account = exam
       await flush()
     },
     rows: () => elements['packet-question-list'].children,
-    // Column order of the review table: number, question, answer, category, tolerance, image, formula, remove.
+    // Column order of the review table: number, question, answer, category, image, formula, remove.
     control: (row, column) => elements['packet-question-list'].children[row].children[column].children[0],
     signOuts: () => signOuts,
     async click(row, label) {
@@ -211,23 +211,39 @@ test('shows a successful session save beside the form and clears it for a new dr
 const categoryAt = (index) => index < 20 ? 'Short Answer' : index < 25 ? 'Long Answer' : index < 28 ? 'List-Based' : 'Calculation'
 const importedRows = (count = 30) => Array.from({ length: count }, (_, index) => ({
   number: index + 1, question: `Question ${index + 1}`, answer: `Answer ${index + 1}`,
-  category: categoryAt(index), assets: [], formulaLatex: '', tolerance: categoryAt(index) === 'Calculation' ? 0.5 : null
+  category: categoryAt(index), assets: [], formulaLatex: ''
 }))
 const saveDisabled = (page) => page.$('packet-save').disabled
 
 test('lets the packet be saved once every flagged row is corrected', async () => {
   const page = await openAdmin({ parsed: () => {
     const questions = importedRows()
-    questions[6].answer = ''
-    return { questions, warnings: ['Question 7 has no answer key.'], notices: [] }
+    questions[6].question = ''
+    return { questions, warnings: ['Question 7 has no question text.'], notices: [] }
   } })
   await page.importFile()
   assert.equal(saveDisabled(page), true)
-  const answer = page.control(6, 2)
-  answer.value = 'Corrected'
-  answer.emit('input')
+  const wording = page.control(6, 1)
+  wording.value = 'Corrected'
+  wording.emit('input')
   assert.equal(saveDisabled(page), false)
   assert.equal(page.$('packet-warnings').classList.contains('d-none'), true)
+})
+
+test('saves a packet whose answers are blank, with no tolerance', async () => {
+  const sent = []
+  const page = await openAdmin({
+    save: (name, payload) => { sent.push([name, payload]); return { packetId: 'new' } },
+    parsed: () => ({ questions: importedRows().map((row) => ({ ...row, answer: '' })), warnings: [], notices: [] })
+  })
+  await page.importFile()
+  assert.equal(saveDisabled(page), false)
+  assert.equal(page.rows()[0].children.length, 7)
+  page.$('packet-save').click()
+  await flush()
+  const [, { questions }] = sent.find(([name]) => name === 'createExamPacket')
+  assert.equal(questions.length, 30)
+  assert.ok(questions.every((question) => question.answer === '' && !('tolerance' in question)))
 })
 
 test('lets an extra imported row be deleted after confirming', async () => {
@@ -237,11 +253,11 @@ test('lets an extra imported row be deleted after confirming', async () => {
     parsed: () => ({ questions: importedRows(31), warnings: ['Expected 30 questions, found 31.'], notices: [] })
   })
   await page.importFile()
-  page.control(30, 7).click()
+  page.control(30, 6).click()
   assert.equal(page.rows().length, 31)
   allow = true
   const untouched = page.rows()[0]
-  page.control(30, 7).click()
+  page.control(30, 6).click()
   assert.equal(page.rows().length, 30)
   assert.equal(page.rows()[0], untouched, 'other rows keep their controls and chosen images')
   assert.equal(page.$('packet-row-count').textContent, '30')
@@ -263,10 +279,10 @@ test('holds Save until file notices are confirmed, again after each import', asy
   assert.equal(saveDisabled(page), true)
 })
 
-const exportHeaders = ['Team', 'Team ID', 'Packet', 'Question', 'Category', 'Submitted Answer', 'Answer Key', 'Verdict', 'Judge Score']
+const exportHeaders = ['Team', 'Team ID', 'Packet', 'Question', 'Category', 'Submitted Answer', 'Answer Key', 'Judge Score']
 const exportRow = (answer, team = 'Alpha') => ({
   Team: team, 'Team ID': 'team-1', Packet: 'Packet One', Question: 1, Category: 'Long Answer',
-  'Submitted Answer': answer, 'Answer Key': 'key', Verdict: '', 'Judge Score': ''
+  'Submitted Answer': answer, 'Answer Key': 'key', 'Judge Score': ''
 })
 
 async function exportCells(rows) {

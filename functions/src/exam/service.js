@@ -114,7 +114,7 @@ function participantQuestion(question) {
 }
 
 const { questionDurationMs, categoryForQuestion } = require('./domain')
-const { validatePacketQuestions, parseListItems, gradeListAnswer, gradeCalculation } = require('./domain')
+const { validatePacketQuestions } = require('./domain')
 const { buildExamExportRows } = require('./export')
 const PACKET_QUESTION_CATEGORIES = Array.from({ length: 30 }, (_, index) => ({
   number: index + 1, category: categoryForQuestion(index + 1)
@@ -136,21 +136,6 @@ async function createExamPacket(db, auth, input = {}) {
         || !/^SC_ExamAssets\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]{1,120}$/.test(path))) {
       throw examError('invalid-argument', `Question ${question.number} has an invalid image asset reference.`)
     }
-    if (question.category === 'List-Based') {
-      try {
-        const expected = parseListItems(question.answer)
-        if (!expected.length || expected.some((item) => !item.trim())) throw new Error('Empty list item.')
-      } catch {
-        throw examError('invalid-argument', `Question ${question.number} requires a valid comma-separated list answer key.`)
-      }
-    }
-    if (question.category === 'Calculation') {
-      if (typeof question.tolerance !== 'number' || !Number.isFinite(question.tolerance) || question.tolerance < 0) {
-        throw examError('invalid-argument', `Question ${question.number} requires a non-negative calculation tolerance.`)
-      }
-      try { gradeCalculation('', question.answer, question.tolerance) }
-      catch { throw examError('invalid-argument', `Question ${question.number} requires a numeric answer key and valid tolerance.`) }
-    }
   }
 
   const packetRef = db.collection('SC_ExamPackets').doc()
@@ -167,9 +152,7 @@ async function createExamPacket(db, auth, input = {}) {
       assets: question.assets ?? [],
       formulaLatex: typeof question.formulaLatex === 'string' ? question.formulaLatex : ''
     })
-    batch.create(packetRef.collection('AnswerKeys').doc(String(question.number)), {
-      answer: question.answer, ...(question.category === 'Calculation' ? { tolerance: question.tolerance } : {})
-    })
+    batch.create(packetRef.collection('AnswerKeys').doc(String(question.number)), { answer: question.answer ?? '' })
   })
   await batch.commit()
   return { packetId: packetRef.id }
@@ -242,16 +225,7 @@ function timestampMs(value) {
   return Number.NaN
 }
 
-async function getSystemAnswerKeys(packetRef) {
-  const numbers = [26, 27, 28, 29, 30]
-  const entries = await Promise.all(numbers.map(async (number) => [
-    number, await packetRef.collection('AnswerKeys').doc(String(number)).get()
-  ]))
-  return Object.fromEntries(entries.filter(([, snap]) => snap.exists)
-    .map(([number, snap]) => [number, snap.data()]))
-}
-
-async function getParticipantContext(db, auth, includeSystemKeys = false) {
+async function getParticipantContext(db, auth) {
   if (!auth) throw examError('unauthenticated', 'Sign-in required.')
   const teamId = auth.uid
   const [team, assignment] = await Promise.all([
@@ -266,16 +240,12 @@ async function getParticipantContext(db, auth, includeSystemKeys = false) {
   }
   const session = sessionSnap.data()
   const packetRef = db.collection('SC_ExamPackets').doc(session.packetId)
-  const systemKeyNumbers = includeSystemKeys ? [26, 27, 28, 29, 30] : []
-  const [packet, ...systemKeys] = await Promise.all([
-    packetRef.get(), ...systemKeyNumbers.map((number) => packetRef.collection('AnswerKeys').doc(String(number)).get())
-  ])
+  const packet = await packetRef.get()
   if (!packet.exists || packet.data().questionCount !== 30) throw examError('failed-precondition', 'The assigned packet is unavailable.')
   return {
     teamId, sessionId, session, packetRef,
     opensAtMs: timestampMs(session.opensAt), closesAtMs: timestampMs(session.closesAt),
-    questions: PACKET_QUESTION_CATEGORIES,
-    answerKeys: Object.fromEntries(systemKeys.filter((snap) => snap.exists).map((snap, index) => [systemKeyNumbers[index], snap.data()]))
+    questions: PACKET_QUESTION_CATEGORIES
   }
 }
 
@@ -317,10 +287,6 @@ async function getParticipantExamState(db, auth, input = {}) {
   }
 
   const attemptRef = db.collection('SC_ExamAttempts').doc(context.teamId)
-  const previousAttempt = await attemptRef.get()
-  if (previousAttempt.exists && previousAttempt.data().questionNumber >= 26) {
-    context.answerKeys = await getSystemAnswerKeys(context.packetRef)
-  }
   const packetRef = context.packetRef
   const attempt = await db.runTransaction(async (transaction) => {
     const [attemptSnap, packetSnap] = await Promise.all([
@@ -334,7 +300,7 @@ async function getParticipantExamState(db, auth, input = {}) {
         questionNumber: 1, questionStartedAtMs: nowMs, questionDeadlineMs: Math.min(
           nowMs + questionDurationMs(context.questions[0].category), context.closesAtMs
         ),
-        lastActivityAtMs: nowMs, completedThrough: 0, drafts: {}, answers: {}, verdicts: {}, createdAt: new Date(nowMs)
+        lastActivityAtMs: nowMs, completedThrough: 0, drafts: {}, answers: {}, createdAt: new Date(nowMs)
       }
       transaction.create(attemptRef, initial)
       transaction.set(packetRef, { usedEver: true }, { merge: true })
@@ -347,7 +313,7 @@ async function getParticipantExamState(db, auth, input = {}) {
     const previous = attemptSnap.data()
     if (previous.sessionId !== context.sessionId) throw examError('failed-precondition', 'This team has already used its exam session.')
     const next = reconcileAttempt({
-      attempt: previous, questions: context.questions, answerKeys: context.answerKeys,
+      attempt: previous, questions: context.questions,
       nowMs, closesAtMs: context.closesAtMs
     })
     if (next.status === 'in_progress') next.lastActivityAtMs = nowMs
@@ -428,7 +394,7 @@ function validateParticipantAnswer(question, response) {
 }
 
 async function saveParticipantDraft(db, auth, input = {}) {
-  const context = await getParticipantContext(db, auth, input.questionNumber >= 26)
+  const context = await getParticipantContext(db, auth)
   const nowMs = Date.now()
   const requestedNumber = input.questionNumber
   const question = context.questions[requestedNumber - 1]
@@ -444,7 +410,7 @@ async function saveParticipantDraft(db, auth, input = {}) {
       throw examError('failed-precondition', 'This exam attempt is closed.')
     }
     const next = reconcileAttempt({
-      attempt: current, questions: context.questions, answerKeys: context.answerKeys,
+      attempt: current, questions: context.questions,
       nowMs, closesAtMs: context.closesAtMs
     })
     if (next.questionNumber !== requestedNumber || next.status !== 'in_progress'
@@ -465,7 +431,7 @@ async function saveParticipantDraft(db, auth, input = {}) {
 }
 
 async function advanceExamQuestion(db, auth, input = {}) {
-  const context = await getParticipantContext(db, auth, input.questionNumber >= 26)
+  const context = await getParticipantContext(db, auth)
   const number = input.questionNumber
   const question = context.questions[number - 1]
   if (!Number.isInteger(number) || !question) throw examError('invalid-argument', 'Invalid question number.')
@@ -481,7 +447,7 @@ async function advanceExamQuestion(db, auth, input = {}) {
     }
     if (current.questionNumber !== number) throw examError('failed-precondition', 'Only the current question can be advanced.')
     const updated = advanceAttemptQuestion({
-      attempt: current, questions: context.questions, answerKeys: context.answerKeys,
+      attempt: current, questions: context.questions,
       response: input.response ?? current.drafts[number] ?? '', nowMs, closesAtMs: context.closesAtMs
     })
     if (updated.status === 'in_progress') updated.lastActivityAtMs = nowMs
@@ -515,15 +481,13 @@ async function finalizeExpiredExamAttempts(db) {
     if (nowMs < closesAtMs && nowMs < attempt.questionDeadlineMs
       && nowMs < attempt.lastActivityAtMs + 180_000) continue
 
-    const packetRef = db.collection('SC_ExamPackets').doc(sessionSnap.data().packetId)
-    const answerKeys = attempt.questionNumber >= 26 ? await getSystemAnswerKeys(packetRef) : {}
     const questionList = PACKET_QUESTION_CATEGORIES
     const attemptRef = doc.ref
     const changed = await db.runTransaction(async (transaction) => {
       const fresh = await transaction.get(attemptRef)
       if (!fresh.exists || fresh.data().status !== 'in_progress') return false
       const current = fresh.data()
-      const next = reconcileAttempt({ attempt: current, questions: questionList, answerKeys, nowMs, closesAtMs })
+      const next = reconcileAttempt({ attempt: current, questions: questionList, nowMs, closesAtMs })
       if (next.questionNumber === current.questionNumber && next.status === current.status
         && JSON.stringify(next.answers) === JSON.stringify(current.answers)) return false
       transaction.set(attemptRef, next)
@@ -576,24 +540,13 @@ async function removeExamPacket(db, auth, packetId) {
   return { removed: true }
 }
 
-function saveCompletedAnswer(next, number, response, question, answerKeys) {
+function saveCompletedAnswer(next, number, response) {
   next.answers[number] = response
-  if (question.category === 'List-Based' && answerKeys[number]) {
-    next.verdicts[number] = gradeListAnswer(response, answerKeys[number].answer).verdict
-  }
-  if (question.category === 'Calculation' && answerKeys[number]) {
-    next.verdicts[number] = gradeCalculation(
-      response, answerKeys[number].answer, answerKeys[number].tolerance
-    ).verdict
-  }
   next.completedThrough = number
 }
 
-function reconcileAttempt({ attempt, questions, answerKeys = {}, nowMs, closesAtMs }) {
-  const next = {
-    ...attempt, drafts: { ...attempt.drafts }, answers: { ...attempt.answers },
-    verdicts: { ...attempt.verdicts }
-  }
+function reconcileAttempt({ attempt, questions, nowMs, closesAtMs }) {
+  const next = { ...attempt, drafts: { ...attempt.drafts }, answers: { ...attempt.answers } }
   if (next.status !== 'in_progress') return next
 
   // After a reconnect cutoff, replay only up to the cutoff, so the result does not depend on
@@ -608,7 +561,7 @@ function reconcileAttempt({ attempt, questions, answerKeys = {}, nowMs, closesAt
     const deadline = next.questionStartedAtMs + questionDurationMs(question.category)
 
     if (!cutOff && nowMs >= closesAtMs) {
-      saveCompletedAnswer(next, number, next.drafts[number] ?? '', question, answerKeys)
+      saveCompletedAnswer(next, number, next.drafts[number] ?? '')
       next.status = 'submitted'
       next.submissionReason = 'session_closed'
       next.submittedAtMs = closesAtMs
@@ -621,7 +574,7 @@ function reconcileAttempt({ attempt, questions, answerKeys = {}, nowMs, closesAt
       return next
     }
 
-    saveCompletedAnswer(next, number, next.drafts[number] ?? '', question, answerKeys)
+    saveCompletedAnswer(next, number, next.drafts[number] ?? '')
     delete next.drafts[number]
     if (number === questions.length) {
       next.status = 'submitted'
@@ -641,15 +594,15 @@ function reconcileAttempt({ attempt, questions, answerKeys = {}, nowMs, closesAt
   return next
 }
 
-function advanceAttemptQuestion({ attempt, questions, answerKeys = {}, response, nowMs, closesAtMs }) {
+function advanceAttemptQuestion({ attempt, questions, response, nowMs, closesAtMs }) {
   if (attempt.status !== 'in_progress') throw examError('failed-precondition', 'This exam attempt is already closed.')
-  const next = reconcileAttempt({ attempt, questions, answerKeys, nowMs, closesAtMs })
+  const next = reconcileAttempt({ attempt, questions, nowMs, closesAtMs })
   if (next.status !== 'in_progress') return next
   if (next.questionNumber !== attempt.questionNumber) return next
   if (typeof response !== 'string') throw examError('invalid-argument', 'Answer must be text.')
 
   const number = next.questionNumber
-  saveCompletedAnswer(next, number, response, questions[number - 1], answerKeys)
+  saveCompletedAnswer(next, number, response)
   delete next.drafts[number]
   if (number === questions.length) {
     next.status = 'submitted'

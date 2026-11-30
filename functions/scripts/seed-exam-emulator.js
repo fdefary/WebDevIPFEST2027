@@ -85,9 +85,7 @@ async function main() {
     const answer = category === 'List-Based' ? 'alpha, beta'
       : category === 'Calculation' ? '100 m'
         : `Local answer ${number}`
-    batch.set(answerRef, {
-      answer, ...(category === 'Calculation' ? { tolerance: 0.5 } : {})
-    })
+    batch.set(answerRef, { answer })
   })
   await batch.commit()
 

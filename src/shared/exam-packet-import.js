@@ -2,6 +2,7 @@ import Papa from 'papaparse'
 
 const HEADERS = ['No', 'Question', 'Answer', 'Category']
 const CELL_PADDING = 5 // points between a table rule and the text beside it
+const TABLE_MARGIN = 8 // points the table reaches left of its "No" header, at least
 const CATEGORIES = [
   ...Array(20).fill('Short Answer'), ...Array(5).fill('Long Answer'),
   ...Array(3).fill('List-Based'), ...Array(2).fill('Calculation')
@@ -16,7 +17,6 @@ function packetWarnings(questions) {
       warnings.push(`Question ${question.number} must use category ${CATEGORIES[index] || 'a valid category'}.`)
     }
     if (!question.question.trim()) warnings.push(`Question ${question.number} has no question text.`)
-    if (!question.answer.trim()) warnings.push(`Question ${question.number} has no answer key.`)
   })
   return warnings
 }
@@ -35,7 +35,7 @@ function parsePacketCsvText(csv) {
     question: String(row.Question ?? '').trim(),
     answer: String(row.Answer ?? '').trim(),
     category: String(row.Category ?? '').trim(),
-    assets: [], formulaLatex: '', tolerance: null,
+    assets: [], formulaLatex: '',
     importRow: index + 2
   }))
   // notices: problems with the file itself. warnings: row checks, which change as rows are corrected.
@@ -83,13 +83,16 @@ function headerPositions(line) {
 // Where the Question, Answer and Category columns begin. Headers are usually centred over their
 // columns, while cell text starts much further left than its header.
 function columnLimits([no, question, answer, category], lines) {
-  const questionStart = no.x + (question.x - no.x) * 0.4
-  let answerStart = (question.x + answer.x) / 2
-  // Left edge of the question text, taken from the lines that open a numbered row.
+  // Left edge of the question text, taken from the lines that open a numbered row: a number under the
+  // "No" header with text after it.
   const textStart = Math.min(...lines.map(({ items: [first, second] }) => (
-    second && first.x < questionStart && parseQuestionNumber(first.text) !== null && second.x >= questionStart
+    second && first.x >= no.x - TABLE_MARGIN && first.x <= no.x + no.width + TABLE_MARGIN
+      && parseQuestionNumber(first.text) !== null
       ? second.x : Number.POSITIVE_INFINITY
   )))
+  // A narrow No column puts that text left of where the header positions alone would suggest.
+  const questionStart = Math.min(no.x + (question.x - no.x) * 0.4, textStart - CELL_PADDING)
+  let answerStart = (question.x + answer.x) / 2
   if (question.x - textStart > 10) {
     // Centred header: the column reaches as far right of the header's centre as it does left of it.
     const centre = question.x + question.width / 2
@@ -129,7 +132,9 @@ function reconstructPacketRows(pages) {
   let tableEnded = false
   const append = (target, source, index) => {
     const value = source[index].trim()
-    if (value) target[index] = `${target[index]} ${value}`.trim()
+    // A line that wraps at a hyphen, as in "wedge-" then "shaped", continues the same word.
+    const joint = /\p{L}-$/u.test(target[index]) ? '' : ' '
+    if (value) target[index] = `${target[index]}${joint}${value}`.trim()
   }
   const flush = () => {
     if (row) rows.push(row)
@@ -141,7 +146,7 @@ function reconstructPacketRows(pages) {
       const header = headerPositions(line)
       if (header) {
         limits = columnLimits(header, allLines)
-        tableLeft = header[0].x - 8
+        tableLeft = header[0].x - TABLE_MARGIN
         tableEnded = false
         continue
       }
@@ -179,7 +184,7 @@ function reconstructPacketRows(pages) {
   const questions = rows.map(({ number, cells }) => ({
     number, question: cells[1].trim(), answer: cells[2].trim(),
     category: cells[3].trim().replace(/\s+/g, ' '),
-    assets: [], formulaLatex: '', tolerance: null
+    assets: [], formulaLatex: ''
   }))
   return { questions, warnings: packetWarnings(questions), notices }
 }

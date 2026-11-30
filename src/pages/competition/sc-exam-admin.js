@@ -84,13 +84,6 @@ function readRow(index) {
   }
   category.value = model.category
   category.addEventListener('change', () => { model.category = category.value; refreshWarnings(); renderReview() })
-  const tolerance = field('input', 'form-control form-control-sm', model.tolerance)
-  tolerance.type = 'number'
-  tolerance.min = '0'
-  tolerance.step = 'any'
-  tolerance.disabled = model.category !== 'Calculation'
-  tolerance.placeholder = model.category === 'Calculation' ? 'Required' : '—'
-  tolerance.addEventListener('input', () => { model.tolerance = tolerance.value === '' ? null : Number(tolerance.value); refreshWarnings() })
   const asset = field('input', 'form-control form-control-sm')
   asset.type = 'file'
   asset.accept = 'image/png,image/jpeg,image/webp'
@@ -106,7 +99,7 @@ function readRow(index) {
   remove.textContent = 'Delete'
   remove.addEventListener('click', () => deleteRow(model, tr))
 
-  for (const control of [number, question, answer, category, tolerance, asset, formula, remove]) {
+  for (const control of [number, question, answer, category, asset, formula, remove]) {
     const td = document.createElement('td')
     td.append(control)
     tr.append(td)
@@ -145,10 +138,6 @@ function refreshWarnings() {
     if (question.number !== index + 1) warnings.push(`Row ${index + 1}: No must be ${index + 1}.`)
     if (question.category !== expected) warnings.push(`Question ${index + 1}: category must be ${expected}.`)
     if (!question.question.trim()) warnings.push(`Question ${index + 1}: question text is required.`)
-    if (!question.answer.trim()) warnings.push(`Question ${index + 1}: answer key is required.`)
-    if (question.category === 'Calculation' && (!Number.isFinite(question.tolerance) || question.tolerance < 0)) {
-      warnings.push(`Question ${index + 1}: enter a non-negative Calculation tolerance.`)
-    }
   })
   const uniqueWarnings = [...new Set(warnings)]
   const box = byId('packet-warnings')
@@ -161,7 +150,7 @@ function refreshWarnings() {
 }
 
 function addQuestionRow() {
-  questions.push({ number: questions.length + 1, question: '', answer: '', category: categoryOrder[questions.length] || 'Short Answer', assets: [], formulaLatex: '', tolerance: null })
+  questions.push({ number: questions.length + 1, question: '', answer: '', category: categoryOrder[questions.length] || 'Short Answer', assets: [], formulaLatex: '' })
   renderReview()
 }
 
@@ -200,8 +189,7 @@ async function savePacket() {
       }
       prepared.push({
         number: question.number, question: question.question.trim(), answer: question.answer.trim(),
-        category: question.category, assets, formulaLatex: question.formulaLatex.trim(),
-        ...(question.category === 'Calculation' ? { tolerance: question.tolerance } : {})
+        category: question.category, assets, formulaLatex: question.formulaLatex.trim()
       })
     }
     const result = await call('createExamPacket', {
@@ -261,7 +249,7 @@ async function downloadPacket(packetId) {
 
 async function downloadExamExport(session) {
   const result = await call('exportExamSubmissions', { sessionId: session.sessionId })
-  const headers = ['Team', 'Team ID', 'Packet', 'Question', 'Category', 'Submitted Answer', 'Answer Key', 'Verdict', 'Judge Score']
+  const headers = ['Team', 'Team ID', 'Packet', 'Question', 'Category', 'Submitted Answer', 'Answer Key', 'Judge Score']
   // Team names and answers are typed by participants. Extract CSV stays as written, to be imported again.
   const lines = [headers, ...result.rows.map((row) => headers.map((header) => asSpreadsheetText(row[header])))]
   downloadCsv(`SC-Exam-${session.teamId}-${session.sessionId}.csv`, lines)

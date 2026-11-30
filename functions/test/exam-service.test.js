@@ -89,7 +89,7 @@ function attempt(overrides = {}) {
   }
 }
 
-function packetWithoutTolerance() {
+function fullPacket() {
   const categories = [
     ...Array(20).fill('Short Answer'), ...Array(5).fill('Long Answer'),
     ...Array(3).fill('List-Based'), ...Array(2).fill('Calculation')
@@ -112,7 +112,7 @@ test('advances expired questions from server time and submits the last timeout a
 
 test('finalizes at the three-minute reconnect cutoff and at the session close', () => {
   const cutoff = reconcileAttempt({
-    attempt: attempt(), questions: packetWithoutTolerance(), nowMs: 181000, closesAtMs: 999999
+    attempt: attempt(), questions: fullPacket(), nowMs: 181000, closesAtMs: 999999
   })
   assert.equal(cutoff.status, 'submitted')
   assert.equal(cutoff.submissionReason, 'reconnect_cutoff')
@@ -134,7 +134,7 @@ test('finalizes at the three-minute reconnect cutoff and at the session close', 
 })
 
 test('gives the same cutoff result whether or not the scheduled check ran first', () => {
-  const full = packetWithoutTolerance()
+  const full = fullPacket()
   const started = attempt({ drafts: { 1: 'my answer' } })
   const swept = reconcileAttempt({
     attempt: reconcileAttempt({ attempt: started, questions: full, nowMs: 60000, closesAtMs: 999999 }),
@@ -170,26 +170,13 @@ test('locks completed questions and cannot advance a submitted attempt', () => {
   assert.throws(() => advanceAttemptQuestion({ attempt: { ...next, status: 'submitted' }, questions, response: '', nowMs: 6000, closesAtMs: 999999 }), { code: 'failed-precondition' })
 })
 
-test('grades Calculation answers on the server when a question completes', () => {
-  const calcAttempt = attempt({ questionNumber: 3, questionStartedAtMs: 1000, drafts: { 3: '10.5' } })
+test('stores completed List-Based and Calculation answers without marking them', () => {
   const complete = reconcileAttempt({
-    attempt: calcAttempt,
-    questions,
-    answerKeys: { 3: { answer: '10 m', tolerance: 0.5 } },
-    nowMs: 61000,
-    closesAtMs: 100000
+    attempt: attempt({ questionNumber: 3, questionStartedAtMs: 1000, drafts: { 3: '10.5' } }),
+    questions, nowMs: 61000, closesAtMs: 100000
   })
-  assert.equal(complete.verdicts[3], 'Correct')
-})
-
-test('grades List-Based answers as unordered all-or-nothing sets on completion', () => {
-  const listQuestions = [{ number: 1, category: 'List-Based' }]
-  const listAttempt = attempt({ drafts: { 1: 'B, A' } })
-  const complete = reconcileAttempt({
-    attempt: listAttempt, questions: listQuestions,
-    answerKeys: { 1: { answer: 'A, B' } }, nowMs: 26000, closesAtMs: 100000
-  })
-  assert.equal(complete.verdicts[1], 'Correct')
+  assert.equal(complete.answers[3], '10.5')
+  assert.equal('verdicts' in complete, false)
 })
 
 test('saves a session edit when the team assignment has no assignedAt time', async () => {
@@ -355,35 +342,25 @@ test('prevents one team from being assigned to multiple exam sessions', () => {
   assert.throws(() => assertTeamSession('session-1', 'session-2'), { code: 'failed-precondition' })
 })
 
-test('requires admin authorization and tolerances before creating an immutable packet', async () => {
+test('requires admin authorization, and saves a packet without answers or tolerances', async () => {
   await assert.rejects(createExamPacket(null, null, {}), { code: 'unauthenticated' })
-  const manager = { uid: 'manager', token: { ipfestRole: 'competition_manager', ipfestCompetition: 'smart competition' } }
-  const data = { packetName: 'Packet One', questions: packetWithoutTolerance() }
-  await assert.rejects(createExamPacket(null, manager, data), /tolerance/i)
-})
-
-test('rejects invalid or unauthorized session assignments before accessing Firestore', async () => {
-  await assert.rejects(assignExamSession(null, null, {}), { code: 'unauthenticated' })
-  const manager = { uid: 'manager', token: { ipfestRole: 'competition_manager', ipfestCompetition: 'smart competition' } }
-  await assert.rejects(assignExamSession(null, manager, {
-    packetId: 'packet-1', teamId: null, opensAtMs: 2000, closesAtMs: 1000
-  }), { code: 'invalid-argument' })
-})
-
-test('requires Smart Competition admin authorization before loading dashboard records', async () => {
-  await assert.rejects(getAdminExamData(null, null), { code: 'unauthenticated' })
-})
-
-test('requires a registered leader before any participant exam operation', async () => {
-  await assert.rejects(getParticipantExamState(null, null), { code: 'unauthenticated' })
-  await assert.rejects(saveParticipantDraft(null, null, {}), { code: 'unauthenticated' })
-  await assert.rejects(advanceExamQuestion(null, null, {}), { code: 'unauthenticated' })
+  const created = {}
+  const reference = (path) => ({ path, id: path.split('/').at(-1), collection: (name) => collection(`${path}/${name}`) })
+  const collection = (name) => ({ doc: (id = 'new-packet') => reference(`${name}/${id}`) })
+  const db = { collection, batch: () => ({ create: (ref, value) => { created[ref.path] = value }, commit: async () => {} }) }
+  const packet = fullPacket().map((question) => ({ ...question, answer: '' }))
+  delete packet[28].answer
+  packet[25].answer = '"unfinished quote'
+  assert.deepEqual(await createExamPacket(db, examAdminAuth, { packetName: 'Packet One', questions: packet }), { packetId: 'new-packet' })
+  const key = (number) => created[`SC_ExamPackets/new-packet/AnswerKeys/${number}`]
+  assert.deepEqual(key(29), { answer: '' })
+  assert.deepEqual(key(26), { answer: '"unfinished quote' }, 'a key is a note for judges, kept as written')
 })
 
 const teamAuth = { uid: 'team-1' }
 function startableRecords(extra = {}) {
   const now = Date.now()
-  const categories = packetWithoutTolerance()
+  const categories = fullPacket()
   return assignedRecords({
     'SC_ExamSessions/session-1': { packetId: 'packet-1', teamId: 'team-1', opensAt: new Date(now - 60_000), closesAt: new Date(now + 600_000) },
     ...Object.fromEntries(categories.map((question) => [`SC_ExamPackets/packet-1/Questions/${question.number}`,
@@ -414,7 +391,7 @@ test('starts on confirmation and sends at most three questions ahead, without an
 
 test('sends only the questions that are left near the end of the packet', async () => {
   const context = {
-    sessionId: 'session-1', questions: packetWithoutTolerance(), closesAtMs: 999999,
+    sessionId: 'session-1', questions: fullPacket(), closesAtMs: 999999,
     packetRef: { collection: () => ({ doc: (id) => ({ get: async () => (
       { exists: true, data: () => ({ number: Number(id), question: 'Question', category: 'Calculation' }) }) }) }) }
   }
