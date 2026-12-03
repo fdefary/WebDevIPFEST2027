@@ -114,10 +114,12 @@ exports.issueAttendanceCertificate = onCall({ region: 'asia-southeast2' }, async
   return { queued: true, id }
 })
 
-function examCall(operation) {
+// teamLeader: calls made by a team leader, who must have a verified email (staff accounts are exempt).
+function examCall(operation, { teamLeader = false } = {}) {
   return onCall({ region: 'asia-southeast2' }, async (request) => {
     try {
       if (request.data?.warmup === true) return await examService.warmUpExam(admin.firestore(), request.auth)
+      if (teamLeader) examService.assertEmailVerified(request.auth)
       return await operation(admin.firestore(), request.auth, request.data || {})
     } catch (error) {
       if (error instanceof HttpsError) throw error
@@ -139,6 +141,7 @@ exports.exportExamSubmissions = examCall((db, auth, data) => examService.exportE
 exports.getExamAssetUrl = onCall({ region: 'asia-southeast2' }, async (request) => {
   try {
     if (request.data?.warmup === true) return await examService.warmUpExam(admin.firestore(), request.auth)
+    examService.assertEmailVerified(request.auth)
     const path = await examService.authorizeExamAssetAccess(admin.firestore(), request.auth, request.data?.path)
     return { url: await examAssetUrl(admin.storage().bucket().file(path)) }
   } catch (error) {
@@ -149,11 +152,12 @@ exports.getExamAssetUrl = onCall({ region: 'asia-southeast2' }, async (request) 
     throw new HttpsError('internal', 'Could not create an exam asset link.')
   }
 })
-exports.getParticipantExamSchedule = examCall((db, auth) => examService.getParticipantExamSchedule(db, auth))
-exports.getParticipantExamState = examCall((db, auth, data) => examService.getParticipantExamState(db, auth, data))
-exports.saveParticipantDraft = examCall((db, auth, data) => examService.saveParticipantDraft(db, auth, data))
-exports.advanceExamQuestion = examCall((db, auth, data) => examService.advanceExamQuestion(db, auth, data))
-exports.submitExam = examCall((db, auth, data) => examService.submitExam(db, auth, data))
+const teamLeader = { teamLeader: true }
+exports.getParticipantExamSchedule = examCall((db, auth) => examService.getParticipantExamSchedule(db, auth), teamLeader)
+exports.getParticipantExamState = examCall((db, auth, data) => examService.getParticipantExamState(db, auth, data), teamLeader)
+exports.saveParticipantDraft = examCall((db, auth, data) => examService.saveParticipantDraft(db, auth, data), teamLeader)
+exports.advanceExamQuestion = examCall((db, auth, data) => examService.advanceExamQuestion(db, auth, data), teamLeader)
+exports.submitExam = examCall((db, auth, data) => examService.submitExam(db, auth, data), teamLeader)
 exports.finalizeSmartCompetitionExamAttempts = onSchedule({
   schedule: 'every 1 minutes', timeZone: 'Asia/Jakarta', region: 'asia-southeast2'
 }, async () => examService.finalizeExpiredExamAttempts(admin.firestore()))

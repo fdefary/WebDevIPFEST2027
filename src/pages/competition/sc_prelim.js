@@ -13,6 +13,9 @@ const SLOW_REPLY_MS = 5000
 // slow, and an idle one can shut down again.
 const WARM_FUNCTIONS = ['advanceExamQuestion', 'saveParticipantDraft', 'submitExam', 'getExamAssetUrl']
 const WARM_AGAIN_MS = 5 * 60_000
+// Start stays locked until the warm-up has answered, so the first answer is not sent to a function that is
+// still starting. A warm-up that never answers must not lock the team out, so it is waited for this long at most.
+const WARM_WAIT_MS = 15_000
 const WARN_SECONDS = 10
 const DANGER_SECONDS = 5
 const DRAFT_IDLE_MS = 500
@@ -41,6 +44,8 @@ let signedInEmail = ''
 // The latest question the server has reported. The page can be ahead of it: see showAhead().
 let confirmed = 0
 let warmedAt = null
+let startUnlocked = false
+let starting = false
 // Question images by asset path, so that one loaded early is not requested again.
 const images = new Map()
 
@@ -131,7 +136,15 @@ async function loadAssets(paths, load) {
 function warmUp() {
   if (warmedAt !== null && Date.now() - warmedAt < WARM_AGAIN_MS) return
   warmedAt = Date.now()
-  for (const name of WARM_FUNCTIONS) call(name, { warmup: true }).catch(() => { warmedAt = null })
+  const warming = WARM_FUNCTIONS.map((name) => call(name, { warmup: true }).catch(() => { warmedAt = null }))
+  const giveUp = new Promise((resolve) => setTimeout(resolve, WARM_WAIT_MS))
+  Promise.race([Promise.all(warming), giveUp]).then(() => { startUnlocked = true; showStartButton() })
+}
+
+function showStartButton() {
+  const button = byId('exam-start')
+  button.disabled = starting || !startUnlocked
+  button.textContent = starting ? 'Starting…' : startUnlocked ? 'Start Exam' : 'Getting ready…'
 }
 
 // The server only moves forward, so a question before its latest one, or a reopened exam, is a late
@@ -173,6 +186,7 @@ function renderQuestion(next) {
     byId('exam-question').classList.add('d-none')
     byId('exam-status').classList.add('d-none')
     byId('exam-ready').classList.remove('d-none')
+    showStartButton()
     byId('exam-ready-count').textContent = String(next.questionCount)
     byId('exam-ready-closes').textContent = new Date(next.closesAtMs).toLocaleString()
     reloadId = setTimeout(() => loadState(false), 10000)
@@ -387,12 +401,12 @@ function stopWaiting() {
 }
 
 async function startExam() {
-  const button = byId('exam-start')
-  button.disabled = true
-  button.textContent = 'Starting…'
+  if (starting || !startUnlocked) return
+  starting = true
+  showStartButton()
   await loadState(false, true)
-  button.disabled = false
-  button.textContent = 'Start Exam'
+  starting = false
+  showStartButton()
 }
 
 byId('exam-start').addEventListener('click', startExam)

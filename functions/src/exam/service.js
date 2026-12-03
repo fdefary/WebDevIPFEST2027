@@ -4,6 +4,16 @@ function examError(code, message) {
   return error
 }
 
+// Same date as EMAIL_VERIFICATION_GRACE_END in src/shared/email-verification.js (a test keeps them equal).
+const EMAIL_VERIFICATION_REQUIRED_FROM_MS = Date.parse('2026-12-05T00:00:00+07:00')
+
+// A team leader must have a verified email, as at the main login. Staff accounts (role claim) are exempt.
+function assertEmailVerified(auth, nowMs = Date.now()) {
+  if (!auth) throw examError('unauthenticated', 'Sign-in required.')
+  if (auth.token?.ipfestRole || auth.token?.email_verified === true || nowMs < EMAIL_VERIFICATION_REQUIRED_FROM_MS) return true
+  throw examError('failed-precondition', 'Please verify your email before taking the exam. Use the link in the email we sent you, or sign in at the main login page to send it again.')
+}
+
 function assertExamAdmin(auth) {
   if (!auth) throw examError('unauthenticated', 'Sign-in required.')
   if (auth.token?.ipfestRole !== 'competition_manager'
@@ -618,7 +628,7 @@ function advanceAttemptQuestion({ attempt, questions, response, nowMs, closesAtM
 }
 
 module.exports = {
-  assertExamAdmin, assertTeamLeader, assertPacketRemovable, participantQuestion,
+  assertEmailVerified, assertExamAdmin, assertTeamLeader, assertPacketRemovable, participantQuestion,
   reconcileAttempt, advanceAttemptQuestion, validateSessionWindow, assertTeamSession,
   createExamPacket, listExamPackets, getAdminExamPacket, removeExamPacket, assignExamSession,
   getAdminExamData, exportExamSubmissions, getParticipantExamState, saveParticipantDraft, advanceExamQuestion, submitExam,

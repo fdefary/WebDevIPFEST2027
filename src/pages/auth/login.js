@@ -1,32 +1,12 @@
 // ==== Import Firebase SDK ====
-import { signInWithEmailAndPassword, signOut, sendEmailVerification } from "firebase/auth";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { AUTH, DB } from "../../app/index.js";
 import { emailNotVerified, accountCreated, failedLogin } from "../../shared/alert.js";
 import { doc, getDoc } from "firebase/firestore";
 import { getRoleClaims } from "../../shared/role-claims.js";
 import { onDOMReady } from "../../shared/dom-ready.js";
 import { loginCredentials } from "../../shared/login-credentials.js";
-import { emailVerificationRequired } from "../../shared/email-verification.js";
-
-// Kirim ulang email verifikasi: login sebentar (sendEmailVerification butuh user aktif), kirim, lalu sign out.
-async function resendVerificationEmail(email, password) {
-  try {
-    const { user } = await signInWithEmailAndPassword(AUTH, email, password);
-    try {
-      if (user.emailVerified) return "Your email is already verified. You can sign in now.";
-      await sendEmailVerification(user);
-      return "Verification email sent. Please check your inbox and spam folder.";
-    } finally {
-      await signOut(AUTH);
-    }
-  } catch (err) {
-    console.error("Failed to resend verification email:", err);
-    if (err.code === "auth/too-many-requests" || /quota/i.test(err.message || "")) {
-      throw new Error("Email sending is temporarily limited. Please try again later or contact the committee.");
-    }
-    throw new Error("Could not send the email. Please try again later.");
-  }
-}
+import { emailVerificationRequired, resendVerificationEmail } from "../../shared/email-verification.js";
 
 // ==== Wait for DOM ====
 onDOMReady(() => {
@@ -76,7 +56,7 @@ onDOMReady(() => {
         // Email tidak dikirim otomatis di sini agar kuota harian Firebase tidak terbuang;
         // pendaftar menekan "resend" di banner jika perlu.
         await signOut(AUTH);  // keep user logged out until verified
-        emailNotVerified(() => resendVerificationEmail(userEmail, userPassword));
+        emailNotVerified(() => resendVerificationEmail(AUTH, userEmail, userPassword));
         return;
       }
 

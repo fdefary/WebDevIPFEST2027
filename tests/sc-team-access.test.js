@@ -7,9 +7,10 @@ const flush = async () => { for (let i = 0; i < 5; i += 1) await new Promise((re
 // ---- Exam login (loginsc.html): runs the real script with Firebase replaced ----
 const loginSource = readFileSync('src/pages/auth/login-sc.js', 'utf8').replace(/^import .*$/gm, '')
 
-async function signInAtExamLogin(records) {
+// `user` is what Firebase returns for the sign-in; `required` is whether the verified-email rule is in force.
+async function signInAtExamLogin(records, { user = { uid: 'team-1', emailVerified: true }, required = true } = {}) {
   let submit
-  const seen = { signOuts: 0, writes: 0, failures: 0, errors: [] }
+  const seen = { signOuts: 0, writes: 0, failures: 0, unverified: 0, resend: null, errors: [] }
   const button = { textContent: 'Sign in', disabled: false, dataset: {} }
   const form = {
     email: { value: 'leader@example.test' }, password: { value: 'secret' },
@@ -24,9 +25,12 @@ async function signInAtExamLogin(records) {
     console: { log: () => {}, error: (...parts) => seen.errors.push(parts.join(' ')) },
     alert: () => {},
     AUTH: {}, DB: {},
-    signInWithEmailAndPassword: async () => ({ user: { uid: 'team-1' } }),
+    signInWithEmailAndPassword: async () => ({ user }),
     signOut: async () => { seen.signOuts += 1 },
     failedLogin: () => { seen.failures += 1 },
+    emailVerificationRequired: () => required,
+    emailNotVerified: (onResend) => { seen.unverified += 1; seen.resend = onResend },
+    resendVerificationEmail: async (_auth, email) => `sent to ${email}`,
     doc: (_db, collection, id) => `${collection}/${id}`,
     getDoc: async (path) => ({ exists: () => path in records, data: () => records[path] }),
     setDoc: async () => { seen.writes += 1 }
@@ -42,6 +46,23 @@ test('lets a registered Smart Competition team in without any older selection re
   assert.equal(result.destination, 'sesi-1.html')
   assert.equal(result.signOuts, 0)
   assert.equal(result.writes, 0, 'signing in must not write the old answer record')
+})
+
+const team = { 'Team/team-1': { competition: 'smart competition' } }
+
+test('turns away a team leader with an unverified email once verification is required, and offers to resend', async () => {
+  const result = await signInAtExamLogin(team, { user: { uid: 'team-1', emailVerified: false } })
+  assert.equal(result.signOuts, 1)
+  assert.equal(result.unverified, 1)
+  assert.equal(result.failures, 0, 'the account is right; it only needs verifying')
+  assert.notEqual(result.destination, 'sesi-1.html')
+  assert.equal(await result.resend(), 'sent to leader@example.test')
+})
+
+test('lets an unverified team leader in while the grace period lasts', async () => {
+  const result = await signInAtExamLogin(team, { user: { uid: 'team-1', emailVerified: false }, required: false })
+  assert.equal(result.destination, 'sesi-1.html')
+  assert.equal(result.unverified, 0)
 })
 
 for (const [label, records] of [

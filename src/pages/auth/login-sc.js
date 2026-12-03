@@ -2,7 +2,8 @@ import { signInWithEmailAndPassword, signOut } from 'firebase/auth'
 import { getDoc, doc } from 'firebase/firestore'
 
 import { AUTH, DB } from '../../app/index.js'
-import { failedLogin } from '../../shared/alert.js'
+import { emailNotVerified, failedLogin } from '../../shared/alert.js'
+import { emailVerificationRequired, resendVerificationEmail } from '../../shared/email-verification.js'
 
 // =====================================================================
 //   CONFIG
@@ -75,6 +76,13 @@ loginForm?.addEventListener('submit', async (e) => {
             await signOut(AUTH)
             loginForm.reset()
             failedLogin()
+            return
+        }
+
+        // Same rule as the main login: a team leader needs a verified email once the grace period has ended.
+        if (!user.emailVerified && emailVerificationRequired()) {
+            await signOut(AUTH)
+            emailNotVerified(() => resendVerificationEmail(AUTH, userEmail, userPassword))
             return
         }
 

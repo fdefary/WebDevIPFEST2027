@@ -22,7 +22,7 @@ This repository is **public**. Do not add passwords, private keys, participant d
 | Firebase project | `demo-ipfest-local` (emulators) | `ipfest-2027` |
 | Accounts, teams, packets, sessions, attempts | Created by the seed script or by you; not copied to live | Real records |
 
-To run the demo, install Node.js 22 and Java, then:
+To run the demo, install Node.js 22 and Java 21 or newer, then:
 
 ```sh
 npm ci
@@ -60,7 +60,7 @@ npx firebase projects:list
 - Use `npx firebase`, which runs the copy installed in this repository. A plain `firebase` command works only if you installed the tool globally.
 - `npx firebase login` opens a browser. Sign in with an account that may deploy to `ipfest-2027`. It may first ask optional questions, such as whether to share usage data.
 - `projects:list` must show `ipfest-2027`. If it does not, run `npx firebase login --reauth` with the right account, or ask a project owner for access.
-- The Functions run on Node.js 22. Java is needed for the emulator tests.
+- The Functions run on Node.js 22. Java 21 or newer is needed for the emulator tests (the installed Firebase tools refuse older versions). Check with `java -version`.
 
 ### 2.2 Commit, push, and open the pull request
 
@@ -134,6 +134,7 @@ node .\functions\scripts\apply-role-claims.js
 - If the script reports a missing quota project, run `gcloud auth application-default set-quota-project ipfest-2027`, then run it again.
 - Each line reads `Would assign <email>: {...}`. The script covers **every account on the staff list**, not only the exam admin. Check each line.
 - It stops at the first account that does not exist or is not verified (`Refusing to assign a role to unverified account`). Fix that account and preview again.
+- It goes through the list in the order of the file, and the exam admin (`smart competition`) is the **seventh of eleven**. If any of the six accounts before it does not exist or is not verified, the exam admin gets no role. Check all eleven accounts well before exam day, not only the exam admin.
 
 Only after the preview lists every account correctly:
 
@@ -199,7 +200,7 @@ Notes:
 
 - The exam does not check payment or registration status. Any assigned team can take it during its window, so **assign only approved teams**.
 - The exam no longer uses `SC_Selection`. If that list decided who qualifies, use it when assigning teams.
-- The exam server does not check email verification. From 5 December 2026 the main login requires a verified email, but the Smart Competition login (`loginsc.html`) does not. See open decisions.
+- From 5 December 2026 (WIB) a team leader needs a verified email, as at the main login. The Smart Competition login (`loginsc.html`) turns an unverified leader away with a "resend verification email" link, and the exam Functions refuse unverified leaders even for a session that was already open. Staff accounts with a role are exempt. Before then, an unverified leader can still sign in. Teams that registered with a wrong or unreachable email must be fixed by the committee before the exam.
 
 ## 4. Release order
 
@@ -228,6 +229,14 @@ Run from the repository root in PowerShell, with the committed code from 2.2 (it
    npx firebase functions:log --only "getParticipantExamState,advanceExamQuestion,getExamAssetUrl" --project ipfest-2027
    ```
 
+   Then check that the one-minute job exists. The export reads each team's saved attempt as it is stored and does not finish it, so a team that closes its browser is only finished by this job:
+
+   ```powershell
+   gcloud scheduler jobs list --location asia-southeast2 --project ipfest-2027
+   ```
+
+   One job name contains `finalizeSmartCompetitionExamAttempts`. Its state must be `ENABLED` and its last attempt must be within the last minute or two. If it is missing or not running, do not go on: unfinished attempts would be missing answers in the export.
+
    Then give the image account its permission (2.4, "Question image links").
 
 5. **Merge to `main`** to publish the website: merge the reviewed pull request on GitHub. Then check that the "Deploy to Firebase Hosting on merge" workflow succeeded, in the repository's **Actions** tab or with:
@@ -249,6 +258,7 @@ You may see none of these. Never add `--force`: it skips these questions and del
 | `Would you like to proceed with the unsafe migration?` | Not expected. Answer **No** and find out why before continuing. |
 | `Would you like to proceed with deployment?` (after a warning about retries or reserved minimum instances) | Not expected for this release. Answer **No** and read the warning. Reserved instances cost money. |
 | A request to type a value for `MAILGUN_SMTP_PASSWORD` or another secret | Stop with `Ctrl+C`. Check the project and the secret using the setup guide, section 4. Never type a made-up value. |
+| A question about indexes found in the project but not in `firestore.indexes.json`, asking to delete them | Answer **No** (the default). Note their names and ask the project owner. |
 
 If a prompt is not in this table, read it fully. If you are unsure, stop with `Ctrl+C` and ask the project owner.
 
@@ -265,17 +275,25 @@ Use at least three test teams that submit at the same time (one exam time slot).
 | Admin signs in and reaches the exam admin page | |
 | Packet import, review, save, and preview, including images | |
 | Test teams sign in and see Start Test only during their window | |
+| A test team whose email is **not** verified is turned away at `loginsc.html` from 5 December, and "resend verification email" works. After verifying, it signs in | |
 | Opening the exam page shows the Start screen, and no attempt exists until Start Exam is pressed | |
+| Start Exam reads "Getting ready…" and is locked until the page has warmed up the Functions (at most 15 seconds), then unlocks | |
+| Pressing Start as soon as it unlocks does not lose the first answer | |
 | With a slow reply, the next question appears, its Submit button unlocks once confirmed, and typed answers match the export | |
 | Question images load for each team | |
 | Refresh keeps the current question and typed answer | |
 | A short loss of connection reconnects correctly | |
 | No answer is lost to a slow reply, including the first questions after a quiet period | |
+| Slowest reply recorded for each team (see "Known risk" below). Pass: about 5 seconds or less | |
 | Every submitted answer matches the export | |
-| An abandoned attempt finishes automatically | |
-| CSV export opens correctly in the judges' spreadsheet app | |
+| An abandoned attempt finishes automatically: close the browser mid-exam, wait about 4 minutes, and the admin page changes from In progress to Submitted without the team returning | |
+| CSV export opens correctly on the judges' own computers. With Indonesian regional settings, Excel may put every column in one cell when the file is opened by double-click: then use **Data → From Text/CSV** (comma as delimiter) or Google Sheets | |
 
 **Known risk:** in a local practice run with two teams, one server reply took 19.7 seconds on a question with a 14 second limit. That answer was lost, even though the Functions had received warm-up calls. Live speed has not been measured.
+
+Why a slow reply loses an answer: the server's clock decides. If a submit reaches the server after the question's time is up, the server keeps the last saved draft and ignores the answer in that request. The page already shows the next question while it waits, so teams are not stalled, but it cannot make the server faster.
+
+Record the reply times during this test: open the browser's Network tab for each team and note the slowest `advanceExamQuestion` and `saveParticipantDraft` calls. **Suggested pass:** no reply over about 5 seconds, including the first calls after a quiet period. If the test fails, decide on always-running Functions (open decisions) and run this test again. Always-running instances are set in the Function's code and are reset by a later deploy of that Function, so set them before the final deploy, not after.
 
 ## 6. Real exam setup
 
@@ -285,7 +303,13 @@ Use at least three test teams that submit at the same time (one exam time slot).
 - [ ] Assign each approved team a packet and a time window.
 - [ ] Preview each packet.
 
-A team can have only one session. An assigned session cannot be moved to another team, and its packet and opening time cannot change after the team starts.
+A team can have only one session. An assigned session cannot be moved to another team, and its packet and opening time cannot change after the team starts. The closing time can still be changed.
+
+**Choosing the window.** The opening and closing times are not "start by" times: the server ends a running attempt at the closing time, even in the middle of a question. A team that starts late does not get a full 10 minutes.
+
+- Set the closing time to the **latest start you will allow, plus 10 minutes**, and add a few minutes of margin for slow sign-in.
+- Do not set the closing time at the end of the slot unless the team will start at the opening time.
+- The admin form reads and saves times in the **time zone of the computer's browser**. Set the admin's computer to WIB (GMT+7) and check the times shown in the session list after saving.
 
 ## 7. Exam day (12 December 2026)
 
@@ -293,10 +317,13 @@ The guidebook rundown runs the exam stages from 09:05 to 12:25 (GMT+7), three te
 
 | Item | Plan | Owner |
 |---|---|---|
+| Tell teams to sign in and open the Start screen a few minutes early, so the Functions are warm before their slot | | To be decided |
 | Watch session status and Function logs | | To be decided |
 | Keep Functions running, if approved: when to start and stop, and turn it off afterwards to stop the charge | | To be decided |
 | Team cannot sign in or start | | To be decided |
 | Export results and send them to judges | | To be decided |
+
+**Export only after the team's status on the exam admin page reads Submitted.** While it reads In progress, the export can miss answers that the server has not finished yet. If a team stays In progress well after its window closed, check the Cloud Scheduler job (section 4, step 4) before exporting.
 
 ## 8. If something goes wrong
 
@@ -304,20 +331,24 @@ The recovery steps have not been tested.
 
 - **Website:** Firebase Console, Hosting, release history, roll back. The previous exam page works differently and does not read new exam sessions, so rolling back does not give teams a working replacement exam.
 - **Functions:** redeploy the named Functions from the last good commit.
+- **Storage Rules:** in Firebase Console, Storage, Rules, use the rules history to publish the version that was live before section 4, step 1 (noted in 2.4, "What is live now"). The new index can stay; it does no harm.
 - **Backup plan for the exam:** To be decided.
 - **Who can delay the exam:** To be decided.
 
 ## 9. Open decisions
 
-| Decision | Owner | Deadline |
+**Settled:** the exam lasts 10 minutes (the sum of the question timers). The guidebook also says seven minutes once; the app uses 10.
+
+Owners are still empty: name one person for each row. Deadlines are suggestions, counted back from the dates below.
+
+| Decision | Owner | Suggested deadline |
 |---|---|---|
-| Which teams qualify (for example, only verified payment) | To be decided | |
-| Must the exam require a verified email? This needs a code change | To be decided | |
-| Exam length: the guidebook says both 7 and 10 minutes; the app's timers total 10 | To be decided | |
-| Marking rules for judges: partial points for lists, calculation tolerance, units, and rounding | To be decided | |
-| Marking rules for judges: which abbreviations count | To be decided | |
-| Sample packet answer key issue: confirm privately with the question author | To be decided | |
-| One unique packet per team: who prepares them | To be decided | |
-| Slow replies: paid always-running Functions, a grace period, or accept the risk | To be decided | |
+| Which teams still have an unverified email? Check the list in Firebase Console (Authentication) after 5 December and ask each team to verify | To be decided | Before the live test |
+| Sample packet answer key issue: confirm privately with the question author | To be decided | Before packets are imported |
+| Which teams qualify (for example, only verified payment) | To be decided | 8 December (registration closes) |
+| Slow replies: paid always-running Functions, a grace period, or accept the risk | To be decided | After the live test measures reply times |
+| One unique packet per team: who prepares them | To be decided | Before 11 December |
+| Marking rules for judges: partial points for lists, calculation tolerance, units, and rounding | To be decided | Before 11 December |
+| Marking rules for judges: which abbreviations count | To be decided | Before 11 December |
 
 Suggested timing: finish live testing before the technical meeting on 11 December. Registration closes on 8 December, so finish assigning teams after that.

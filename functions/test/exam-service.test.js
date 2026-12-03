@@ -20,7 +20,8 @@ const {
   participantState,
   getParticipantExamSchedule,
   authorizeExamAssetAccess,
-  warmUpExam
+  warmUpExam,
+  assertEmailVerified
 } = require('../src/exam/service')
 
 test('allows only the Smart Competition manager claims', () => {
@@ -39,6 +40,26 @@ test('requires the authenticated registered Smart Competition team leader', () =
   assert.throws(() => assertTeamLeader({ uid: 'member' }, 'team-1', team), { code: 'permission-denied' })
   assert.throws(() => assertTeamLeader({ uid: 'team-1' }, 'team-1', { competition: 'business case' }), { code: 'permission-denied' })
   assert.throws(() => assertTeamLeader({ uid: 'team-1' }, 'team-1', null), { code: 'not-found' })
+})
+
+test('requires a verified email from 5 December 2026 WIB, except for staff accounts', () => {
+  const before = Date.parse('2026-12-04T23:59:59+07:00')
+  const from = Date.parse('2026-12-05T00:00:00+07:00')
+  assert.throws(() => assertEmailVerified(null, from), { code: 'unauthenticated' })
+  assert.equal(assertEmailVerified({ uid: 'a', token: { email_verified: false } }, before), true, 'grace period')
+  assert.equal(assertEmailVerified({ uid: 'a', token: { email_verified: true } }, from), true)
+  assert.equal(assertEmailVerified({ uid: 'a', token: { ipfestRole: 'competition_manager' } }, from), true, 'staff')
+  for (const token of [{ email_verified: false }, {}, undefined]) {
+    assert.throws(() => assertEmailVerified({ uid: 'a', token }, from), { code: 'failed-precondition', message: /verify your email/i })
+  }
+})
+
+test('every team-leader exam function and the asset link check the verified email', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/index.js'), 'utf8')
+  const leader = ['getParticipantExamSchedule', 'getParticipantExamState', 'saveParticipantDraft', 'advanceExamQuestion', 'submitExam']
+  for (const name of leader) assert.match(source, new RegExp(`exports\\.${name} = examCall\\(.*, teamLeader\\)`), name)
+  assert.match(source, /examService\.assertEmailVerified\(request\.auth\)\s*\n\s*const path/, 'getExamAssetUrl')
+  assert.match(source, /if \(teamLeader\) examService\.assertEmailVerified\(request\.auth\)/)
 })
 
 test('prevents deleting a packet that has ever been assigned or used', () => {

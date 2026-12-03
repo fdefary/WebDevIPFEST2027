@@ -504,6 +504,32 @@ test('takes the Start button away when another account takes over', async (t) =>
   assert.equal(page.hidden('exam-account'), false)
 })
 
+test('keeps Start locked until the warm-up has answered', async (t) => {
+  const release = []
+  const page = await openPage(t, (name) => name === 'warmup' ? new Promise((resolve) => release.push(resolve)) : ready())
+  assert.equal(page.$('exam-start').disabled, true)
+  assert.equal(page.$('exam-start').textContent, 'Getting ready…')
+  page.$('exam-start').emit('click')
+  await flush()
+  assert.equal(starts(page).length, 0, 'a locked Start does nothing')
+  release.forEach((resolve) => resolve({ warm: true }))
+  await flush()
+  assert.equal(page.$('exam-start').disabled, false)
+  assert.equal(page.$('exam-start').textContent, 'Start Exam')
+  page.$('exam-start').emit('click')
+  await flush()
+  assert.equal(starts(page).length, 1)
+})
+
+test('lets the team start when the warm-up never answers', async (t) => {
+  const page = await openPage(t, (name) => name === 'warmup' ? new Promise(() => {}) : ready())
+  await page.elapse(14_000)
+  assert.equal(page.$('exam-start').disabled, true)
+  await page.elapse(2_000)
+  assert.equal(page.$('exam-start').disabled, false)
+  assert.equal(page.$('exam-start').textContent, 'Start Exam')
+})
+
 const warmed = ['advanceExamQuestion','getExamAssetUrl', 'saveParticipantDraft', 'submitExam']
 
 test('warms up the exam functions on the Start screen, and again after five minutes', async (t) => {
