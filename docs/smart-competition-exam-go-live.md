@@ -337,14 +337,13 @@ The recovery steps have not been tested.
 
 ## 9. Open decisions
 
-**Settled:** the exam lasts 10 minutes (the sum of the question timers). The guidebook also says seven minutes once; the app uses 10.
+**Settled:** the exam lasts 10 minutes (the sum of the question timers). The guidebook also says seven minutes once; the app uses 10. An empty answer key is fine (keys are optional), so the sample packet's key problem does not block import. The page may receive up to three upcoming questions early, without answer keys.
 
 Owners are still empty: name one person for each row. Deadlines are suggestions, counted back from the dates below.
 
 | Decision | Owner | Suggested deadline |
 |---|---|---|
 | Which teams still have an unverified email? Check the list in Firebase Console (Authentication) after 5 December and ask each team to verify | To be decided | Before the live test |
-| Sample packet answer key issue: confirm privately with the question author | To be decided | Before packets are imported |
 | Which teams qualify (for example, only verified payment) | To be decided | 8 December (registration closes) |
 | Slow replies: paid always-running Functions, a grace period, or accept the risk | To be decided | After the live test measures reply times |
 | One unique packet per team: who prepares them | To be decided | Before 11 December |
