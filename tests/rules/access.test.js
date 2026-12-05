@@ -53,6 +53,7 @@ describe('Firestore Team access', () => {
     await assertSucceeds(getDoc(doc(db, 'Team', 'owner')))
     await assertFails(setDoc(doc(db, 'Team', 'other'), team('other')))
     await assertFails(setDoc(doc(db, 'Team', 'forged'), { ...initialTeam, payment_status: 'verified' }))
+    await assertFails(setDoc(doc(db, 'Team', 'owner'), { ...initialTeam, isDemo: true }))
   })
 
   it('allows owner profile and pending payment-submission updates', async () => {

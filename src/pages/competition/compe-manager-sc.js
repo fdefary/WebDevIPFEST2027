@@ -13,6 +13,7 @@ import { DB, AUTH, STORAGE, FUNCTIONS } from '../../app/index.js'
 
 import { setToastAlert } from '../../shared/alert.js'
 import { getRoleClaims } from '../../shared/role-claims.js'
+import { withoutDemoTeams } from '../../shared/demo-team.js'
 import { privateStorageLink } from '../../shared/private-download.js'
 import { TEAM_DOCUMENTS } from '../../shared/team-documents.js'
 
@@ -108,7 +109,7 @@ const waitCompetition = setInterval(() => {
     SCTeam = query(collection(DB, 'Team'), where('competition', '==', switchCompetition));
 
     onSnapshot(SCTeam, (snap) => {
-        const teamDocs = snap.docs;
+        const teamDocs = withoutDemoTeams(snap.docs);
 
         // RESET TABEL 
         delRelList.innerHTML = '';

@@ -5,6 +5,7 @@ import { httpsCallable } from 'firebase/functions'
 import { DB, AUTH, FUNCTIONS } from '../../app/index.js'
 import { privateStorageLink } from '../../shared/private-download.js'
 import { getRoleClaims } from '../../shared/role-claims.js'
+import { withoutDemoTeams } from '../../shared/demo-team.js'
 import { registrationPriceAt } from '../../shared/registration-pricing.js'
 
 // =====================================================================
@@ -194,7 +195,7 @@ onAuthStateChanged(AUTH, async (user) => {
         showTableMessage(el.regList, REG_COLS, 'Loading data...')
         showTableMessage(el.finalList, FINAL_COLS, 'Loading data...')
         unsubscribeTeams = onSnapshot(collection(DB, 'Team'), (snap) => {
-            latestTeams = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+            latestTeams = withoutDemoTeams(snap.docs).map(d => ({ id: d.id, ...d.data() }))
             renderAll()
         }, (err) => {
             console.error('Cannot read Team collection', err)

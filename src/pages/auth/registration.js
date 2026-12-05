@@ -30,7 +30,7 @@ const teamMemberCondition = {
   "oil rig design": [4, 5],
   "business case": [2, 3],
   "geothermal development plan": [4],
-  "well design": [4, 5],
+  "well design": [5],
   "hackaton": [3]
 };
 

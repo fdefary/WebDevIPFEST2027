@@ -7,6 +7,7 @@ import { DB, AUTH, STORAGE, FUNCTIONS } from '../../app/index.js'
 import { privateStorageLink } from '../../shared/private-download.js'
 import { TEAM_DOCUMENTS } from '../../shared/team-documents.js'
 import { getRoleClaims } from '../../shared/role-claims.js'
+import { withoutDemoTeams } from '../../shared/demo-team.js'
 
 // =====================================================================
 //   IPFEST 2027 CONFIG
@@ -202,7 +203,7 @@ onAuthStateChanged(AUTH, async (user) => {
 
         const managerTeams = query(collection(DB, 'Team'), where('competition', '==', manager.competition))
         unsubscribeTeams = onSnapshot(managerTeams, (snap) => {
-            const teams = snap.docs
+            const teams = withoutDemoTeams(snap.docs)
                 .map(d => ({ id: d.id, ...d.data() }))
                 .sort((a, b) => String(a.teamName ?? '').localeCompare(String(b.teamName ?? ''), 'id', { sensitivity: 'base' }))
 
@@ -485,9 +486,10 @@ function setupCaseUpload(form, { release, stage, label }) {
             alert(`✅ ${label} berhasil dikirim.`)
         } catch (err) {
             console.error(`Gagal mengirim ${label}`, err)
-            alert(err.code === 'storage/unauthorized' || err.code === 'permission-denied'
-                ? 'Gagal mengirim: akun ini tidak punya izin (cek Storage/Firestore Security Rules).'
-                : `Gagal mengirim ${label}. Coba lagi.`)
+            const code = String(err?.code || '').replace(/^functions\//, '')
+            alert(code === 'storage/unauthorized' || code === 'permission-denied'
+                ? `Gagal mengirim: akun ini tidak punya izin atau case belum dibuka (${err.code}).`
+                : `Gagal mengirim ${label}. Coba lagi.\n(${err?.code || 'unknown'}: ${err?.message || ''})`)
         } finally {
             sendBtn.disabled = false
             sendBtn.textContent = oldText
