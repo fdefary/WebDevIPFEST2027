@@ -10,29 +10,43 @@
 	<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Great+Vibes&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
 	<link href="../../static/css/bootstrap.min.css" rel="stylesheet">
 	<link href="../../static/css/style.css" rel="stylesheet">
+	<link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css"/>
 	<link href="../../static/css/grand-theme.css" rel="stylesheet">
+	<link href="../../static/css/grand-subpage.css" rel="stylesheet">
 	<link href="../../static/css/compe-manager-grand.css" rel="stylesheet">
 	<link rel="stylesheet" href="../../static/css/navbar-unified.css">
 	<style>
 		body { visibility: hidden; }
-		.exam-admin-nav { gap: .75rem; }
-		.exam-admin-nav .navbar-brand img { height: 42px; width: auto; }
 		.exam-question-table textarea { min-width: 15rem; }
 		.exam-question-table input[type="text"] { min-width: 8rem; }
 		.exam-question-table select { min-width: 9rem; }
 		.exam-warning { white-space: pre-wrap; }
 		.manager-stage .dashboard-panel + .dashboard-panel { margin-top: 1.5rem; }
-		/* Buttons on the navy panels */
-		.manager-stage .btn.btn-primary { background: #E6C72A !important; border-color: #E6C72A !important; color: #16213E !important; font-weight: 600; }
-		.manager-stage .btn.btn-primary:hover { background: #F8F5F2 !important; border-color: #F8F5F2 !important; }
-		.manager-stage .btn-outline-primary,
-		.manager-stage .btn-outline-success { border-color: #E6C72A; color: #E6C72A; }
-		.manager-stage .btn-outline-secondary { border-color: rgba(248, 245, 242, .6); color: #F8F5F2; }
-		.manager-stage .btn-outline-danger { border-color: #fda4af; color: #fda4af; }
-		.manager-stage .btn-outline-primary:hover,
-		.manager-stage .btn-outline-success:hover,
-		.manager-stage .btn-outline-secondary:hover,
-		.manager-stage .btn-outline-danger:hover { background: #F8F5F2; color: #16213E; }
+		/* Buttons: same look as the manager page (gold outline pill, lifts and fills gold on hover) */
+		.manager-stage .btn.btn-primary,
+		.manager-stage .btn.btn-outline-primary,
+		.manager-stage .btn.btn-outline-secondary,
+		.manager-stage .btn.btn-outline-success {
+			background: transparent !important; color: #E6C72A !important; border: 1px solid #E6C72A !important;
+			border-radius: 999px; font-weight: 500; padding: .5rem 1.5rem !important; transition: all .3s ease;
+			-webkit-text-fill-color: #E6C72A; box-shadow: none !important;
+		}
+		.manager-stage .btn.btn-outline-danger {
+			background: transparent !important; color: #fda4af !important; border: 1px solid #fda4af !important;
+			border-radius: 999px; font-weight: 500; padding: .5rem 1.5rem; transition: all .3s ease;
+		}
+		.manager-stage .btn.btn-sm { padding: .35rem 1rem !important; font-size: .875rem; }
+		.manager-stage .btn.btn-primary:hover,
+		.manager-stage .btn.btn-outline-primary:hover,
+		.manager-stage .btn.btn-outline-secondary:hover,
+		.manager-stage .btn.btn-outline-success:hover {
+			background: #E6C72A !important; color: #16213E !important; -webkit-text-fill-color: #16213E !important;
+			transform: translateY(-3px) !important; box-shadow: 0 10px 22px rgba(230, 199, 42, .35) !important;
+		}
+		.manager-stage .btn.btn-outline-danger:hover { background: #fda4af !important; color: #16213E !important; transform: translateY(-3px); }
+		.manager-stage .btn:disabled { opacity: .5; transform: none; box-shadow: none; }
+		/* Headings: same weight as the manager page */
+		.manager-stage h1, .manager-stage h2, .manager-stage h3 { font-weight: 700; }
 		/* Notifications: navy surface and ivory text; the left edge shows the kind */
 		.manager-stage .alert { --edge: #E6C72A; background: #0F1830; color: #F8F5F2; border: 1px solid var(--edge); border-left-width: 6px; border-radius: 6px; }
 		.manager-stage .alert-success { --edge: #4ade80; }
@@ -48,17 +62,24 @@
 </head>
 <body class="event-page manager-page">
 	<div class="container-fluid p-0 event-nav-layer">
-		<nav class="navbar event-navbar navbar-dark bg-transparent fixed-top px-4 px-lg-5 py-3 exam-admin-nav">
+		<nav class="navbar event-navbar navbar-expand-lg navbar-dark bg-transparent fixed-top navbar-light px-4 px-lg-5 py-3 py-lg-0">
 			<a href="../../index.html" class="navbar-brand p-0 d-flex align-items-center" aria-label="IPFEST 2027 home">
 				<img src="../../static/images/brand/logos/ipfest_2027_logo.webp" alt="IPFEST 2027 logo">
 				<img src="../../static/images/brand/logos/ipfest_2027_text.webp" alt="">
 			</a>
-			<div class="d-flex align-items-center gap-2 ms-auto">
-				<ul class="nav nav-tabs border border-0">
-					<li class="nav-item"><a style="background-color: inherit;" class="nav-link border border-0" href="manager.html"><span class="fs-6">Database</span></a></li>
-					<li class="nav-item"><a style="background-color: inherit;" class="nav-link active border border-0" href="exam-admin.html" aria-current="page"><span class="fs-6">Exam</span></a></li>
-				</ul>
-				<button id="exam-admin-logout" type="button" class="btn btn-light border border-primary rounded-pill text-primary py-2 px-4">Log Out</button>
+			<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-label="Toggle navigation">
+				<span class="fa fa-bars"></span>
+			</button>
+			<div class="collapse navbar-collapse py-3" id="navbarCollapse">
+				<div class="navbar-nav ms-auto">
+					<ul class="nav nav-tabs border border-0" id="nav-tab">
+						<li class="nav-item"><a style="background-color: inherit;" class="nav-link border border-0" href="manager.html"><span class="fs-6">Database</span></a></li>
+						<li class="nav-item"><a style="background-color: inherit;" class="nav-link active border border-0" href="exam-admin.html" aria-current="page"><span class="fs-6">Exam</span></a></li>
+					</ul>
+					<div class="d-flex align-items-center">
+						<button class="btn btn-light border border-primary rounded-pill text-primary py-2 px-4 me-4" id="exam-admin-logout" type="button">Log Out</button>
+					</div>
+				</div>
 			</div>
 		</nav>
 	</div>
@@ -151,6 +172,7 @@
 			</section>
 		</div>
 	</main>
+	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js"></script>
 	<script src="../../dist/bootstrap.bundle.js" data-entry="sc_exam_admin"></script>
 </body>
 </html>
