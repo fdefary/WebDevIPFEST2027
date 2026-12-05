@@ -65,6 +65,9 @@
 							<li class="nav-item" role="presentation">
 								<button style="background-color: inherit;" class="nav-link border border-0" id="nav-preliminary-tab" data-bs-toggle="tab" data-bs-target="#nav-preliminary" type="button" role="tab" aria-controls="nav-preliminary" aria-selected="false"><span class="fs-6">Preliminary</span></button>
 							</li>
+							<li class="nav-item" role="presentation">
+								<a style="background-color: inherit;" class="nav-link border border-0" id="nav-exam-tab" href="exam-admin.html"><span class="fs-6">Exam</span></a>
+							</li>
 							<!-- <li class="nav-item" role="presentation">
 								<button style="background-color: inherit;" class="nav-link border border-0" id="nav-case-tab" data-bs-toggle="tab" data-bs-target="#nav-case" type="button" role="tab" aria-controls="nav-case" aria-selected="false"><span class="fs-6">Final Booklet</span></button>
 							</li> -->
@@ -81,12 +84,12 @@
 								resizeTimeOut = setTimeout(() => {
 									if (window.innerWidth <= 992) {
 										navTab.classList.add("flex-column", "mb-3")
-										navTab.querySelectorAll("button").forEach(btn => {
+										navTab.querySelectorAll("button, a").forEach(btn => {
 											btn.classList.add("bg-light")
 										})
 									} else {
 										navTab.classList.remove("flex-column", "mb-3")
-										navTab.querySelectorAll("button").forEach(btn => {
+										navTab.querySelectorAll("button, a").forEach(btn => {
 											btn.classList.remove("bg-light")
 										})
 									}

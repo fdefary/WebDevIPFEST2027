@@ -69,13 +69,15 @@ html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) .dropdown-i
 
 /* Log In: gold pill */
 html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) #btn-login-status .btn-light,
-html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) #logout-btn {
+html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) #logout-btn,
+html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) #exam-admin-logout {
   background: linear-gradient(135deg, var(--nu-gold), var(--nu-orange)) !important;
   color: var(--nu-navy) !important; border: 0 !important; border-radius: 999px;
   box-shadow: 0 6px 20px rgba(230, 199, 42, .25);
 }
 html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) #btn-login-status .btn-light:hover,
-html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) #logout-btn:hover {
+html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) #logout-btn:hover,
+html body :is(nav.navbar.fixed-top, nav#site-navbar, nav#master-nav) #exam-admin-logout:hover {
   background: var(--nu-ivory) !important; color: var(--nu-navy) !important;
 }
 

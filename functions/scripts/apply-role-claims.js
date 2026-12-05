@@ -1,7 +1,8 @@
 const admin = require('firebase-admin')
 const { resolveRoleClaims, mergeRoleClaims, STAFF } = require('../src/auth/role-assignments')
 
-admin.initializeApp()
+// projectId makes firebase-admin send the quota project that a signed-in person's ADC needs.
+admin.initializeApp({ projectId: process.env.GOOGLE_CLOUD_PROJECT })
 const apply = process.argv.includes('--apply')
 
 async function main() {

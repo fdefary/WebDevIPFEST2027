@@ -1,4 +1,4 @@
-import { sendEmailVerification } from 'firebase/auth'
+import { sendEmailVerification, signInWithEmailAndPassword, signOut } from 'firebase/auth'
 
 // Delegates with a saved team may sign in without a verified email until the end of
 // 4 December 2026 (WIB), the day before the preliminary case release. Verification
@@ -8,6 +8,26 @@ export const EMAIL_VERIFICATION_DEADLINE_LABEL = '4 December 2026, 23:59 WIB'
 
 export function emailVerificationRequired(now = new Date()) {
   return now.getTime() >= EMAIL_VERIFICATION_GRACE_END
+}
+
+// Kirim ulang email verifikasi: login sebentar (sendEmailVerification butuh user aktif), kirim, lalu sign out.
+export async function resendVerificationEmail(auth, email, password) {
+  try {
+    const { user } = await signInWithEmailAndPassword(auth, email, password)
+    try {
+      if (user.emailVerified) return 'Your email is already verified. You can sign in now.'
+      await sendEmailVerification(user)
+      return 'Verification email sent. Please check your inbox and spam folder.'
+    } finally {
+      await signOut(auth)
+    }
+  } catch (err) {
+    console.error('Failed to resend verification email:', err)
+    if (err.code === 'auth/too-many-requests' || /quota/i.test(err.message || '')) {
+      throw new Error('Email sending is temporarily limited. Please try again later or contact the committee.')
+    }
+    throw new Error('Could not send the email. Please try again later.')
+  }
 }
 
 // Limit resends from the dashboard so the shared daily email quota is not used up.
