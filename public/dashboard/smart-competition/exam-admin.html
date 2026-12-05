@@ -45,6 +45,13 @@
 		}
 		.manager-stage .btn.btn-outline-danger:hover { background: #fda4af !important; color: #16213E !important; transform: translateY(-3px); }
 		.manager-stage .btn:disabled { opacity: .5; transform: none; box-shadow: none; }
+		/* Fields stay navy on ivory; grand-subpage.css (loaded for the navbar) would make their text near-white */
+		body.manager-page main.manager-stage .container .form-control,
+		body.manager-page main.manager-stage .container .form-select { color: #16213E !important; -webkit-text-fill-color: #16213E !important; }
+		/* The open list of a dropdown: navy text on ivory, like the field itself */
+		body.manager-page main.manager-stage .container select option,
+		body.manager-page main.manager-stage .container select optgroup { color: #16213E !important; -webkit-text-fill-color: #16213E !important; background-color: #F8F5F2 !important; }
+		body.manager-page main.manager-stage .container .form-control::placeholder { color: rgba(22, 33, 62, .6) !important; -webkit-text-fill-color: rgba(22, 33, 62, .6) !important; }
 		/* Headings: same weight as the manager page */
 		.manager-stage h1, .manager-stage h2, .manager-stage h3 { font-weight: 700; }
 		/* Notifications: navy surface and ivory text; the left edge shows the kind */
