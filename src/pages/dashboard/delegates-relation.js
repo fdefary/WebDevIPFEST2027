@@ -6,6 +6,7 @@ import { DB, AUTH, FUNCTIONS } from '../../app/index.js'
 import { privateStorageLink } from '../../shared/private-download.js'
 import { TEAM_DOCUMENTS } from '../../shared/team-documents.js'
 import { getRoleClaims } from '../../shared/role-claims.js'
+import { withoutDemoTeams } from '../../shared/demo-team.js'
 import { teamSearchText, matchesSearch } from '../../shared/team-search.js'
 
 // ===============================
@@ -175,7 +176,7 @@ onAuthStateChanged(AUTH, async (user) => {
         showTableMessage(delRelList, DB_COLS, 'Loading data...')
         showTableMessage(treasuryList, PAYMENT_COLS, 'Loading data...')
         unsubscribeTeams = onSnapshot(collection(DB, 'Team'), (snap) => {
-            const teams = sortTeams(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+            const teams = sortTeams(withoutDemoTeams(snap.docs).map(d => ({ id: d.id, ...d.data() })))
             latestTeams = teams
             renderDashboard(teams)
             renderDatabase(teams)

@@ -98,7 +98,7 @@ service cloud.firestore {
         && request.resource.data.payment_status in ['unpaid', 'pending_verification']
         && request.resource.data.status == 'pending'
         && !request.resource.data.keys().hasAny([
-          'payment_verified_at', 'payment_verified_by', 'sub_preliminary', 'sub_final'
+          'payment_verified_at', 'payment_verified_by', 'sub_preliminary', 'sub_final', 'isDemo'
         ])
         && (!request.resource.data.keys().hasAny(['final_reg'])
           || request.resource.data.final_reg.get('paymentStatus', 'pending') == 'pending');
