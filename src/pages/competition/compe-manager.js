@@ -485,9 +485,10 @@ function setupCaseUpload(form, { release, stage, label }) {
             alert(`✅ ${label} berhasil dikirim.`)
         } catch (err) {
             console.error(`Gagal mengirim ${label}`, err)
-            alert(err.code === 'storage/unauthorized' || err.code === 'permission-denied'
-                ? 'Gagal mengirim: akun ini tidak punya izin (cek Storage/Firestore Security Rules).'
-                : `Gagal mengirim ${label}. Coba lagi.`)
+            const code = String(err?.code || '').replace(/^functions\//, '')
+            alert(code === 'storage/unauthorized' || code === 'permission-denied'
+                ? `Gagal mengirim: akun ini tidak punya izin atau case belum dibuka (${err.code}).`
+                : `Gagal mengirim ${label}. Coba lagi.\n(${err?.code || 'unknown'}: ${err?.message || ''})`)
         } finally {
             sendBtn.disabled = false
             sendBtn.textContent = oldText

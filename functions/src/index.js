@@ -92,8 +92,9 @@ exports.publishCompetitionCase = onCall({ region: 'asia-southeast2' }, async (re
   if (!await admin.storage().bucket().file(path).exists().then(([exists]) => exists)) throw new HttpsError('not-found', 'Case file not found.')
   const release = stage === 'preliminary'
     ? { prelim_case_link: path, sent_on: admin.firestore.FieldValue.serverTimestamp(), competition_name: competition }
-    : { 'final.case_link': path, 'final.sent_on': admin.firestore.FieldValue.serverTimestamp(), competition_name: competition }
-  await admin.firestore().doc(`Information/${infoId}`).update(release)
+    : { final: { case_link: path, sent_on: admin.firestore.FieldValue.serverTimestamp() }, competition_name: competition }
+  // set+merge (bukan update) supaya tetap jalan walau dokumen Information belum di-seed di project ini.
+  await admin.firestore().doc(`Information/${infoId}`).set(release, { merge: true })
   return { published: true }
 })
 
