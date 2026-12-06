@@ -436,3 +436,30 @@ test('links the two Smart Competition manager pages to each other', () => {
   assert.match(html, /<a [^>]*href="manager\.html"/)
   assert.match(readFileSync('public/dashboard/smart-competition/manager.html', 'utf8'), /<a [^>]*href="exam-admin\.html"/)
 })
+
+test('searches sessions by team name, ID, university, packet or draft', async () => {
+  const page = await openAdmin()
+  const search = page.$('session-search')
+  const shown = () => page.$('exam-session-list').children.map((row) => row.children[0]?.textContent ?? row.textContent)
+  const type = (query) => { search.value = query; search.emit('input') }
+
+  assert.deepEqual(shown(), ['Taken Team', 'Draft (no team)'])
+  assert.equal(page.$('session-search-count').textContent, '')
+
+  type('  TAKEN ')
+  assert.deepEqual(shown(), ['Taken Team'])
+  assert.equal(page.$('session-search-count').textContent, 'Showing 1 of 2 sessions')
+  for (const query of ['uni a', 'team taken']) {
+    type(query)
+    assert.deepEqual(shown(), ['Taken Team'], query)
+  }
+  type('draft')
+  assert.deepEqual(shown(), ['Draft (no team)'])
+  type('packet one')
+  assert.deepEqual(shown(), ['Taken Team', 'Draft (no team)'])
+  type('nothing like this')
+  assert.deepEqual(shown(), ['No sessions match this search.'])
+  assert.equal(page.$('session-search-count').textContent, 'Showing 0 of 2 sessions')
+  type('')
+  assert.deepEqual(shown(), ['Taken Team', 'Draft (no team)'])
+})

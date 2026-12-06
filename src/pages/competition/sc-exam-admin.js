@@ -460,14 +460,35 @@ function historyOf(session, attempt) {
   return history
 }
 
+// Every word typed must appear in the session's team name, team ID, university, leader or packet.
+function sessionMatches(session, query, teams, packetNames) {
+  const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const team = teams.get(session.teamId)
+  const text = [
+    team?.teamName, session.teamId, team?.university, team?.leader,
+    packetNames.get(session.packetId) || session.packetId, session.teamId ? '' : 'draft no team'
+  ].filter(Boolean).join(' ').toLowerCase()
+  return words.every((word) => text.includes(word))
+}
+
 function renderSessions() {
   const body = byId('exam-session-list')
   body.replaceChildren()
   renderTeamOptions(byId('session-id').value)
   const packetNames = new Map(dashboard.packets.map((packet) => [packet.packetId, packet.name]))
+  const teams = new Map(dashboard.teams.map((team) => [team.teamId, team]))
   const teamNames = new Map(dashboard.teams.map((team) => [team.teamId, team.teamName]))
+  const query = byId('session-search')?.value || ''
+  const sessions = dashboard.sessions.filter((session) => sessionMatches(session, query, teams, packetNames))
+  const count = byId('session-search-count')
+  if (count) {
+    count.textContent = query.trim() && dashboard.sessions.length
+      ? `Showing ${sessions.length} of ${dashboard.sessions.length} sessions`
+      : ''
+  }
 
-  for (const session of dashboard.sessions) {
+  for (const session of sessions) {
     const tr = document.createElement('tr')
     const team = document.createElement('td')
     team.textContent = session.teamId ? teamNames.get(session.teamId) || session.teamId : 'Draft (no team)'
@@ -518,6 +539,7 @@ function renderSessions() {
     body.append(tr)
   }
   if (!dashboard.sessions.length) body.append(Object.assign(document.createElement('tr'), { textContent: 'No sessions created yet.' }))
+  else if (!sessions.length) body.append(Object.assign(document.createElement('tr'), { textContent: 'No sessions match this search.' }))
 }
 
 async function loadDashboard() {
@@ -533,6 +555,7 @@ byId('packet-name').addEventListener('input', refreshWarnings)
 byId('packet-import').addEventListener('click', importPacket)
 byId('packet-add-row').addEventListener('click', addQuestionRow)
 byId('packet-save').addEventListener('click', savePacket)
+byId('session-search').addEventListener('input', renderSessions)
 byId('session-reset').addEventListener('click', () => {
   byId('exam-session-form').reset()
   byId('session-id').value = ''

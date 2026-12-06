@@ -160,6 +160,10 @@
 				<div id="session-message" class="alert d-none" role="status" aria-live="polite"></div>
 				<div class="d-flex justify-content-between align-items-center mt-4 mb-2"><h3 class="h6 mb-0">Session assignments and history</h3><button type="button" id="session-reset" class="btn btn-sm btn-outline-secondary">New draft</button></div>
 				<p class="small">Refresh the page to see the latest attempt status and history.</p>
+				<div class="d-flex flex-wrap align-items-center gap-2 mb-2" role="search">
+					<input type="search" id="session-search" class="form-control form-control-sm" style="max-width: 360px" placeholder="Search team name" title="Search by team name, team ID, university, leader or packet. Type &quot;draft&quot; for sessions without a team." aria-label="Search sessions by team">
+					<span id="session-search-count" class="small" aria-live="polite"></span>
+				</div>
 				<div class="table-responsive"><table class="table table-hover table-bordered align-middle mb-0">
 					<thead><tr><th>Team</th><th>Packet</th><th>Access window</th><th>Status</th><th>Actions and history</th></tr></thead>
 					<tbody id="exam-session-list"><tr><td colspan="5">Loading sessions…</td></tr></tbody>
