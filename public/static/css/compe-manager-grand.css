@@ -283,3 +283,29 @@ body.manager-page h1, body.manager-page h2, body.manager-page h3 {
 	background-color: #E6C72A !important;
 	color: #16213E !important;
 }
+
+/* ---------- Pencarian, filter & urutan tab Database ---------- */
+.manager-stage .cm-filters {
+	display: grid;
+	grid-template-columns: minmax(200px, 1.3fr) repeat(3, minmax(175px, 1fr)) auto;
+	gap: .5rem;
+	margin-bottom: .5rem;
+}
+.manager-stage .cm-filters .form-control,
+.manager-stage .cm-filters .form-select {
+	background-color: #16213E;
+	color: #F8F5F2;
+	border: 1px solid rgba(230, 199, 42, .5);
+}
+.manager-stage .cm-filters .form-control::placeholder { color: rgba(248, 245, 242, .55); }
+.manager-stage .cm-filters .form-control:focus,
+.manager-stage .cm-filters .form-select:focus {
+	border-color: #E6C72A;
+	box-shadow: 0 0 0 .2rem rgba(230, 199, 42, .25);
+}
+@media (max-width: 991px) {
+	.manager-stage .cm-filters { grid-template-columns: 1fr 1fr; }
+	.manager-stage .cm-filters .form-control { grid-column: 1 / -1; }
+}
+.manager-stage .cm-sub { color: rgba(248, 245, 242, .65); font-size: 11px; }
+.manager-stage .cm-badge-pending { background: rgba(230, 199, 42, .15); color: #E6C72A; border: 1px solid rgba(230, 199, 42, .5); }

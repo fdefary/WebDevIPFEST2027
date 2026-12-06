@@ -5,7 +5,7 @@ const { onSchedule } = require('firebase-functions/v2/scheduler')
 const { defineSecret } = require('firebase-functions/params')
 const { authorizeStoragePath, signedReadOptions } = require('./security/storage-access')
 const { assertPaymentUpdates, assertResult, assertCase, validTeamId, certificateId, validateCertificateAttendance } = require('./security/security-policy')
-const { assertTeamIds, chunk, summarizeAccounts } = require('./security/account-status')
+const { assertTeamIds, chunk, summarizeAccounts, canReadAccountStatus } = require('./security/account-status')
 const examService = require('./exam/service')
 const { examAssetUrl } = require('./exam/asset-url')
 
@@ -57,12 +57,18 @@ exports.updatePaymentVerifications = onCall({ region: 'asia-southeast2' }, async
   return { updated: request.data.updates.length }
 })
 
-// Email verification state lives in Auth, which the admin panel cannot read from the browser.
+// Email verification state lives in Auth, which the staff panels cannot read from the browser.
+// Delegates relation sees every team; a competition manager only the teams of their competition.
 exports.listLeaderAccountStatus = onCall({ region: 'asia-southeast2' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.')
-  if (request.auth.token.ipfestRole !== 'delegates_relation') throw new HttpsError('permission-denied', 'Delegates relation role required.')
+  const { token } = request.auth
+  if (!['delegates_relation', 'competition_manager'].includes(token.ipfestRole)) throw new HttpsError('permission-denied', 'Delegates relation or manager role required.')
   const teamIds = request.data?.teamIds
   try { assertTeamIds(teamIds) } catch { throw new HttpsError('invalid-argument', 'Invalid team IDs.') }
+  if (token.ipfestRole === 'competition_manager') {
+    const teamSnaps = await admin.firestore().getAll(...teamIds.map((id) => admin.firestore().doc(`Team/${id}`)))
+    if (!canReadAccountStatus(token, teamSnaps)) throw new HttpsError('permission-denied', 'Teams must belong to your competition.')
+  }
   const results = await Promise.all(chunk(teamIds).map((ids) => admin.auth().getUsers(ids.map((uid) => ({ uid })))))
   return { accounts: summarizeAccounts(teamIds, results.flatMap((result) => result.users)) }
 })

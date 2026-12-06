@@ -8,6 +8,7 @@ import { privateStorageLink } from '../../shared/private-download.js'
 import { TEAM_DOCUMENTS } from '../../shared/team-documents.js'
 import { getRoleClaims } from '../../shared/role-claims.js'
 import { withoutDemoTeams } from '../../shared/demo-team.js'
+import { setupManagerTeamControls } from '../../shared/manager-team-controls.js'
 
 // =====================================================================
 //   IPFEST 2027 CONFIG
@@ -158,12 +159,13 @@ const el = {
     logoutBtn:          document.getElementById('logout-btn')
 }
 
-const DB_COLS = 20
+const DB_COLS = 22
 const PRELIM_COLS = 8
 const FINAL_COLS = 5
 
 let manager = null          // { competition, name, label } milik akun yang login
 let unsubscribeTeams = null
+let latestTeams = null       // semua tim kompetisi ini; null sampai data pertama masuk
 
 // =====================================================================
 //   AUTH
@@ -207,6 +209,7 @@ onAuthStateChanged(AUTH, async (user) => {
                 .map(d => ({ id: d.id, ...d.data() }))
                 .sort((a, b) => String(a.teamName ?? '').localeCompare(String(b.teamName ?? ''), 'id', { sensitivity: 'base' }))
 
+            latestTeams = teams
             renderAll(teams)
         }, (err) => {
             console.error('Cannot read Team collection', err)
@@ -256,10 +259,19 @@ const personCells = (p = {}, isLeader = false) => `
     <td>${esc(p.email)}</td>
 `
 
-function renderDatabase(teams) {
+// Pencarian, filter, dan urutan hanya berlaku di tab Database. Download Excel ikut hasil filter.
+// Jangan render sebelum data pertama masuk, supaya pesan "Loading data..." tidak tertimpa.
+const dbControls = setupManagerTeamControls(() => { if (latestTeams) renderDatabase(latestTeams) })
+
+function renderDatabase(allTeams) {
     if (!el.dbList) return
-    if (teams.length === 0) {
+    const teams = dbControls.apply(allTeams)
+    if (allTeams.length === 0) {
         showTableMessage(el.dbList, DB_COLS, 'Belum ada tim yang terdaftar di kompetisi ini.')
+        return
+    }
+    if (teams.length === 0) {
+        showTableMessage(el.dbList, DB_COLS, 'Tidak ada tim yang cocok dengan pencarian atau filter.')
         return
     }
 
@@ -267,7 +279,6 @@ function renderDatabase(teams) {
     teams.forEach((team, i) => {
         const members = Array.isArray(team.members) ? team.members : []
         const span = members.length + 1
-        const verified = String(team.payment_status ?? '').toLowerCase() === 'verified'
 
         const leaderRow = document.createElement('tr')
         leaderRow.dataset.teamId = team.id
@@ -276,7 +287,9 @@ function renderDatabase(teams) {
             <td class="cm-team-cell" rowspan="${span}">${i + 1}</td>
             <td class="cm-team-cell" rowspan="${span}">${esc(team.teamName)}</td>
             <td class="cm-team-cell" rowspan="${span}">${esc(team.leader?.university)}</td>
-            <td class="cm-team-cell" rowspan="${span}"><span class="badge-ipfest ${verified ? 'bg-success text-white' : 'cm-badge-pending'}">${verified ? 'Verified' : 'Pending'}</span></td>
+            <td class="cm-team-cell" rowspan="${span}">${dbControls.registeredCell(team)}</td>
+            <td class="cm-team-cell" rowspan="${span}">${dbControls.paymentCell(team)}</td>
+            <td class="cm-team-cell" rowspan="${span}">${dbControls.emailCell(team)}</td>
             <td class="cm-team-cell" rowspan="${span}">${span}</td>
             ${personCells(team.leader, true)}
             ${teamDocumentCells(team, span)}

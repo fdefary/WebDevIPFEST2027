@@ -117,12 +117,23 @@ assert.match(delegatesRelationCss, /\.delrel-stage \.delrel-filters\s*\{/);
 const scManager = readFileSync(path.join(srcRoot, 'pages/competition/compe-manager-sc.js'), 'utf8');
 const scManagerHtml = readFileSync(path.join(root, 'public/dashboard/smart-competition/manager.html'), 'utf8');
 assert.match(competitionManager, /class="cm-team-cell" rowspan="\$\{span\}"/, 'Common Competition Manager columns must be grouped for hover');
-assert.match(scManager, /class="cm-team-cell" rowspan="\$\{totalMembers\}"/, 'Common Smart Competition columns must be grouped for hover');
+assert.match(scManager, /class="cm-team-cell" rowspan="\$\{span\}"/, 'Common Smart Competition columns must be grouped for hover');
+// Both manager Database tabs can be searched, filtered and sorted; Download exports what is shown.
+for (const [name, html, source] of [['Competition Manager', standardManagerHtml, competitionManager], ['Smart Competition manager', scManagerHtml, scManager]]) {
+  for (const id of ['db-search', 'db-filter-payment', 'db-filter-email', 'db-sort', 'db-filter-reset', 'db-filter-count']) {
+    assert.ok(html.includes(`id="${id}"`), `${name} database must include #${id}`);
+  }
+  for (const header of ['Registered', 'Email Status']) {
+    assert.match(html, new RegExp(`<th scope="col"[^>]*>${header}</th>`), `${name} database must include ${header}`);
+  }
+  assert.match(source, /setupManagerTeamControls\(/, `${name} must wire the search, filter and sort controls`);
+  assert.match(source, /const teams = dbControls\.apply\(allTeams\)/, `${name} must render only the filtered teams`);
+}
 assert.doesNotMatch(standardManagerHtml, /<th scope="col">Competition<\/th>/, 'Competition Manager database must omit its redundant Competition column');
 assert.doesNotMatch(scManagerHtml, /<th scope="col">Competition<\/th>/, 'Smart Competition database must omit its redundant Competition column');
 assert.doesNotMatch(competitionManager, /COMPETITION_FULL_NAME|team\.competition\}\}<\/td>/, 'Competition Manager rows must not render the redundant Competition value');
 assert.doesNotMatch(scManager, /escapeHTML\(compe\)/, 'Smart Competition rows must not render the redundant Competition value');
-assert.match(scManager, /<td>\$\{escapeHTML\(leader\.firstName\)\} <span class="cm-leader-tag">Leader<\/span><\/td>/, 'Smart Competition leader must be tagged in the leader name cell');
+assert.match(scManager, /<td>\$\{escapeHTML\(p\.firstName\)\}\$\{isLeader \? ' <span class="cm-leader-tag">Leader<\/span>' : ''\}<\/td>/, 'Smart Competition leader must be tagged in the leader name cell');
 assert.match(readFileSync(path.join(root, 'public/static/css/compe-manager-grand.css'), 'utf8'), /tr:has\(> td\.cm-team-cell:hover\) > td\.cm-team-cell[\s\S]*?tr:hover:not\(:has\(> td\[rowspan\]:hover\)\) > td:not\(\.cm-team-cell\):not\(\[rowspan\]\)/, 'Hover should group common columns and keep member rows independent');
 const managerCss = readFileSync(path.join(root, 'public/static/css/compe-manager-grand.css'), 'utf8');
 assert.match(managerCss, /\.manager-stage \.table tbody td \.form-select option\s*\{[^}]*color:\s*#16213E[^}]*-webkit-text-fill-color:\s*#16213E[^}]*background-color:\s*#F8F5F2/s, 'Manager select options must remain legible in the open dropdown');
@@ -183,13 +194,13 @@ for (const header of ['Student ID PDF', 'Twibbon PDF', 'Social Media Follow', 'I
   assert.ok(scManagerHtml.includes(`<th scope="col">${header}</th>`), `Smart Competition database must include ${header}`);
 }
 assert.match(scManager, /team\.teamDocuments\?\.\[field\]/, 'Smart Competition manager must link team document paths');
-assert.match(scManager, /teamDocumentCells\(teamData,\s*totalMembers\)/, 'Smart Competition team document links must span the team rows');
+assert.match(scManager, /teamDocumentCells\(team,\s*span\)/, 'Smart Competition team document links must span the team rows');
 for (const [file, source] of [['compe-manager.js', competitionManager], ['compe-manager-sc.js', scManager]]) {
   assert.match(source, /privateStorageLink\(/, `${file} must use temporary private Storage links`);
   assert.doesNotMatch(source, /studentCardCell|teamStudentCardCell|studentCardUrl|studentCardURL/, `${file} must not render the removed Student Card column`);
 }
 assert.match(competitionManager, /a\.dataset\.privateStoragePath\s*\|\|/, 'standard manager exports must retain private object paths');
-assert.match(competitionManager, /const DB_COLS = 20/);
+assert.match(competitionManager, /const DB_COLS = 22/);
 assert.match(competitionManager, /const PRELIM_COLS = 8/);
 assert.match(competitionManager, /const FINAL_COLS = 5/);
 

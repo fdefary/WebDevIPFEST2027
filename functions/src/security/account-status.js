@@ -31,4 +31,11 @@ function summarizeAccounts(teamIds, users) {
   }))
 }
 
-module.exports = { assertTeamIds, chunk, summarizeAccounts, AUTH_LOOKUP_BATCH, MAX_TEAM_IDS }
+// A competition manager may only look up the leaders of teams in their own competition.
+function canReadAccountStatus(token, teamSnaps = []) {
+  if (token?.ipfestRole === 'delegates_relation') return true
+  if (token?.ipfestRole !== 'competition_manager' || !token.ipfestCompetition) return false
+  return teamSnaps.every((snap) => snap?.exists && snap.data()?.competition === token.ipfestCompetition)
+}
+
+module.exports = { assertTeamIds, chunk, summarizeAccounts, canReadAccountStatus, AUTH_LOOKUP_BATCH, MAX_TEAM_IDS }

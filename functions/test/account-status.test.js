@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const { assertTeamIds, chunk, summarizeAccounts, MAX_TEAM_IDS } = require('../src/security/account-status')
+const { assertTeamIds, chunk, summarizeAccounts, canReadAccountStatus, MAX_TEAM_IDS } = require('../src/security/account-status')
 
 test('accepts a unique list of team IDs within the limit', () => {
   assert.doesNotThrow(() => assertTeamIds(['6BbztBPUujSBlx4XJPduypi6g1w1', 'team_2']))
@@ -31,4 +31,17 @@ test('returns only the verification fields and marks missing accounts', () => {
     b: { exists: true, emailVerified: false, lastSignInAt: null },
     c: { exists: false, emailVerified: false, lastSignInAt: null }
   })
+})
+
+test('lets a manager read account status only for teams in their competition', () => {
+  const snap = (competition) => ({ exists: true, data: () => ({ competition }) })
+  const missing = { exists: false, data: () => undefined }
+  const manager = { ipfestRole: 'competition_manager', ipfestCompetition: 'business case' }
+  assert.equal(canReadAccountStatus({ ipfestRole: 'delegates_relation' }, []), true)
+  assert.equal(canReadAccountStatus(manager, [snap('business case'), snap('business case')]), true)
+  assert.equal(canReadAccountStatus(manager, [snap('business case'), snap('well design')]), false)
+  assert.equal(canReadAccountStatus(manager, [snap('business case'), missing]), false)
+  assert.equal(canReadAccountStatus({ ipfestRole: 'competition_manager' }, [snap('business case')]), false)
+  assert.equal(canReadAccountStatus({ ipfestRole: 'treasury' }, [snap('business case')]), false)
+  assert.equal(canReadAccountStatus(undefined, []), false)
 })

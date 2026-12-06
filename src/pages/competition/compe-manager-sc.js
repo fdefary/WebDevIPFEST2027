@@ -14,6 +14,7 @@ import { DB, AUTH, STORAGE, FUNCTIONS } from '../../app/index.js'
 import { setToastAlert } from '../../shared/alert.js'
 import { getRoleClaims } from '../../shared/role-claims.js'
 import { withoutDemoTeams } from '../../shared/demo-team.js'
+import { setupManagerTeamControls } from '../../shared/manager-team-controls.js'
 import { privateStorageLink } from '../../shared/private-download.js'
 import { TEAM_DOCUMENTS } from '../../shared/team-documents.js'
 
@@ -111,25 +112,11 @@ const waitCompetition = setInterval(() => {
     onSnapshot(SCTeam, (snap) => {
         const teamDocs = withoutDemoTeams(snap.docs);
 
-        // RESET TABEL 
-        delRelList.innerHTML = '';
         selectionTeams = teamDocs;
         selectionPage = Math.min(selectionPage, Math.max(1, Math.ceil(selectionTeams.length / SELECTION_PAGE_SIZE)));
 
-        teamDocs.forEach((team, index) => {
-            let teamData = team.data();
-            // --- A. Render Tabel Database Utama ---
-            createTeamList(
-                index + 1,
-                teamData.teamName,
-                teamData.leader.university,
-                teamData.leader,
-                teamData.members ?? [],
-                teamData.payment_status === "verified" ? "Verified" : "Pending",
-                teamData
-            );
-
-        });
+        latestTeams = teamDocs.map((d) => ({ id: d.id, ...d.data() }));
+        renderDatabase(latestTeams);
         renderSelectionPage();
     });
 }, 100);
@@ -140,48 +127,59 @@ const waitCompetition = setInterval(() => {
 // ===============================
 
 
-function createTeamList(rowNo, teamName, univ, leader, members, paymentStatus, teamData) {
+// Pencarian, filter, dan urutan tab Database. Download Excel ikut hasil filter.
+const DB_COLS = 22
+let latestTeams = null // null sampai data pertama masuk
+const dbControls = setupManagerTeamControls(() => { if (latestTeams) renderDatabase(latestTeams) })
 
-    const totalMembers = members.length + 1
+const personCells = (p = {}, isLeader = false) => `
+    <td>${escapeHTML(p.firstName)}${isLeader ? ' <span class="cm-leader-tag">Leader</span>' : ''}</td>
+    <td>${escapeHTML(p.lastName)}</td>
+    <td>${escapeHTML(p.gender ?? p.sex)}</td>
+    <td>${escapeHTML(p.major)}</td>
+    <td>${escapeHTML(p.batch)}</td>
+    <td>${escapeHTML(p.idCard)}</td>
+    <td>${escapeHTML(p.studentId)}</td>
+    <td>${escapeHTML(p.phoneNo)}</td>
+    <td>${escapeHTML(p.email)}</td>
+`
 
-    // Leader row
-    const leaderRow = document.createElement("tr")
-    leaderRow.innerHTML = `
-        <td class="cm-team-cell" rowspan="${totalMembers}">${rowNo}</td>
-        <td class="cm-team-cell" rowspan="${totalMembers}">${escapeHTML(teamName)}</td>
-        <td class="cm-team-cell" rowspan="${totalMembers}">${escapeHTML(univ)}</td>
-        <td class="cm-team-cell" rowspan="${totalMembers}">${escapeHTML(paymentStatus)}</td>
-        <td class="cm-team-cell" rowspan="${totalMembers}">${totalMembers}</td>
+const showDbMessage = (message) => {
+    delRelList.innerHTML = `<tr><td colspan="${DB_COLS}" class="text-center py-4">${escapeHTML(message)}</td></tr>`
+}
 
-        <td>${escapeHTML(leader.firstName)} <span class="cm-leader-tag">Leader</span></td>
-        <td>${escapeHTML(leader.lastName)}</td>
-        <td>${escapeHTML(leader.gender ?? leader.sex)}</td>
-        <td>${escapeHTML(leader.major)}</td>
-        <td>${escapeHTML(leader.batch)}</td>
-        <td>${escapeHTML(leader.idCard)}</td>
-        <td>${escapeHTML(leader.studentId)}</td>
-        <td>${escapeHTML(leader.phoneNo)}</td>
-        <td>${escapeHTML(leader.email)}</td>
-        ${teamDocumentCells(teamData, totalMembers)}
-    `
-    delRelList.appendChild(leaderRow)
+function renderDatabase(allTeams) {
+    const teams = dbControls.apply(allTeams)
+    if (allTeams.length === 0) return showDbMessage('Belum ada tim yang terdaftar di kompetisi ini.')
+    if (teams.length === 0) return showDbMessage('Tidak ada tim yang cocok dengan pencarian atau filter.')
 
-    // Members row
-    members.forEach(m => {
-        const mRow = document.createElement("tr")
-        mRow.innerHTML = `
-            <td>${escapeHTML(m.firstName)}</td>
-            <td>${escapeHTML(m.lastName)}</td>
-            <td>${escapeHTML(m.gender ?? m.sex)}</td>
-            <td>${escapeHTML(m.major)}</td>
-            <td>${escapeHTML(m.batch)}</td>
-            <td>${escapeHTML(m.idCard)}</td>
-            <td>${escapeHTML(m.studentId)}</td>
-            <td>${escapeHTML(m.phoneNo)}</td>
-            <td>${escapeHTML(m.email)}</td>
+    const fragment = document.createDocumentFragment()
+    teams.forEach((team, i) => {
+        const members = Array.isArray(team.members) ? team.members : []
+        const span = members.length + 1
+
+        const leaderRow = document.createElement("tr")
+        leaderRow.className = "cm-leader-row"
+        leaderRow.innerHTML = `
+            <td class="cm-team-cell" rowspan="${span}">${i + 1}</td>
+            <td class="cm-team-cell" rowspan="${span}">${escapeHTML(team.teamName)}</td>
+            <td class="cm-team-cell" rowspan="${span}">${escapeHTML(team.leader?.university)}</td>
+            <td class="cm-team-cell" rowspan="${span}">${dbControls.registeredCell(team)}</td>
+            <td class="cm-team-cell" rowspan="${span}">${dbControls.paymentCell(team)}</td>
+            <td class="cm-team-cell" rowspan="${span}">${dbControls.emailCell(team)}</td>
+            <td class="cm-team-cell" rowspan="${span}">${span}</td>
+            ${personCells(team.leader, true)}
+            ${teamDocumentCells(team, span)}
         `
-        delRelList.appendChild(mRow)
+        fragment.appendChild(leaderRow)
+
+        members.forEach(m => {
+            const row = document.createElement("tr")
+            row.innerHTML = personCells(m)
+            fragment.appendChild(row)
+        })
     })
+    delRelList.replaceChildren(fragment)
 }
 
 // =========================

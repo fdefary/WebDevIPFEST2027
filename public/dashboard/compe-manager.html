@@ -115,6 +115,28 @@
 								<h2 class="display-5 text-secondary lead" id="manager-competition"></h2>
 							</div>
 							<p class="cm-help"><span class="cm-leader-tag">Leader</span> menandai ketua tim. Baris di bawahnya adalah anggota tim yang sama.</p>
+							<div class="cm-filters" role="search">
+								<input type="search" id="db-search" class="form-control" placeholder="Search team, name, email" title="Search team, university, or any leader or member name, email, phone or student ID" aria-label="Search teams">
+								<select id="db-filter-payment" class="form-select" aria-label="Filter by payment status">
+									<option value="">All payments</option>
+									<option value="verified">Payment verified</option>
+									<option value="pending">Payment pending</option>
+									<option value="rejected">Payment rejected</option>
+								</select>
+								<select id="db-filter-email" class="form-select" aria-label="Filter by leader email status">
+									<option value="">All email status</option>
+									<option value="verified">Email verified</option>
+									<option value="unverified">Email not verified</option>
+									<option value="no-account">No account</option>
+								</select>
+								<select id="db-sort" class="form-select" aria-label="Sort teams">
+									<option value="name">Sort: Team name (A-Z)</option>
+									<option value="oldest">Sort: Registered earliest</option>
+									<option value="newest">Sort: Registered latest</option>
+								</select>
+								<button type="button" id="db-filter-reset" class="btn btn-outline-light rounded-pill px-3">Reset</button>
+							</div>
+							<p id="db-filter-count" class="cm-help" aria-live="polite"></p>
 							<div class="w-100 overflow-auto" style="max-height: 70vh;">
 								<table id="db-table" class="table table-hover table-bordered border-primary" style="min-width: 1500px">
 									<thead class="text-primary">
@@ -122,7 +144,9 @@
 											<th scope="col">No.</th>
 											<th scope="col">Team Name</th>
 											<th scope="col">University</th>
+											<th scope="col">Registered</th>
 											<th scope="col">Payment Status</th>
+											<th scope="col" title="Leader account email verification">Email Status</th>
 											<th scope="col">Members</th>
 											<th scope="col">First Name</th>
 											<th scope="col">Last Name</th>
