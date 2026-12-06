@@ -1,10 +1,10 @@
 import { sendEmailVerification, signInWithEmailAndPassword, signOut } from 'firebase/auth'
 
 // Delegates with a saved team may sign in without a verified email until the end of
-// 4 December 2026 (WIB), the day before the preliminary case release. Verification
+// 11 December 2026 (WIB), the day before the Smart Competition exam. Verification
 // emails were unavailable for a while because the daily Firebase email quota ran out.
-export const EMAIL_VERIFICATION_GRACE_END = Date.parse('2026-12-05T00:00:00+07:00')
-export const EMAIL_VERIFICATION_DEADLINE_LABEL = '4 December 2026, 23:59 WIB'
+export const EMAIL_VERIFICATION_GRACE_END = Date.parse('2026-12-12T00:00:00+07:00')
+export const EMAIL_VERIFICATION_DEADLINE_LABEL = '11 December 2026, 23:59 WIB'
 
 export function emailVerificationRequired(now = new Date()) {
   return now.getTime() >= EMAIL_VERIFICATION_GRACE_END

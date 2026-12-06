@@ -5,7 +5,7 @@ function examError(code, message) {
 }
 
 // Same date as EMAIL_VERIFICATION_GRACE_END in src/shared/email-verification.js (a test keeps them equal).
-const EMAIL_VERIFICATION_REQUIRED_FROM_MS = Date.parse('2026-12-05T00:00:00+07:00')
+const EMAIL_VERIFICATION_REQUIRED_FROM_MS = Date.parse('2026-12-12T00:00:00+07:00')
 
 // A team leader must have a verified email, as at the main login. Staff accounts (role claim) are exempt.
 function assertEmailVerified(auth, nowMs = Date.now()) {
