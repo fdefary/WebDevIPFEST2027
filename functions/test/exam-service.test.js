@@ -42,9 +42,9 @@ test('requires the authenticated registered Smart Competition team leader', () =
   assert.throws(() => assertTeamLeader({ uid: 'team-1' }, 'team-1', null), { code: 'not-found' })
 })
 
-test('requires a verified email from 5 December 2026 WIB, except for staff accounts', () => {
-  const before = Date.parse('2026-12-04T23:59:59+07:00')
-  const from = Date.parse('2026-12-05T00:00:00+07:00')
+test('requires a verified email from 12 December 2026 WIB, except for staff accounts', () => {
+  const before = Date.parse('2026-12-11T23:59:59+07:00')
+  const from = Date.parse('2026-12-12T00:00:00+07:00')
   assert.throws(() => assertEmailVerified(null, from), { code: 'unauthenticated' })
   assert.equal(assertEmailVerified({ uid: 'a', token: { email_verified: false } }, before), true, 'grace period')
   assert.equal(assertEmailVerified({ uid: 'a', token: { email_verified: true } }, from), true)

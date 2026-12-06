@@ -200,7 +200,7 @@ Notes:
 
 - The exam does not check payment or registration status. Any assigned team can take it during its window, so **assign only approved teams**.
 - The exam no longer uses `SC_Selection`. If that list decided who qualifies, use it when assigning teams.
-- From 5 December 2026 (WIB) a team leader needs a verified email, as at the main login. The Smart Competition login (`loginsc.html`) turns an unverified leader away with a "resend verification email" link, and the exam Functions refuse unverified leaders even for a session that was already open. Staff accounts with a role are exempt. Before then, an unverified leader can still sign in. Teams that registered with a wrong or unreachable email must be fixed by the committee before the exam.
+- From 12 December 2026 (WIB) a team leader needs a verified email, as at the main login. The Smart Competition login (`loginsc.html`) turns an unverified leader away with a "resend verification email" link, and the exam Functions refuse unverified leaders even for a session that was already open. Staff accounts with a role are exempt. Before then, an unverified leader can still sign in. Teams that registered with a wrong or unreachable email must be fixed by the committee before the exam.
 
 ## 4. Release order
 
@@ -275,7 +275,7 @@ Use at least three test teams that submit at the same time (one exam time slot).
 | Admin signs in and reaches the exam admin page | |
 | Packet import, review, save, and preview, including images | |
 | Test teams sign in and see Start Test only during their window | |
-| A test team whose email is **not** verified is turned away at `loginsc.html` from 5 December, and "resend verification email" works. After verifying, it signs in | |
+| A test team whose email is **not** verified is turned away at `loginsc.html` from 12 December, and "resend verification email" works. After verifying, it signs in | |
 | Opening the exam page shows the Start screen, and no attempt exists until Start Exam is pressed | |
 | Start Exam reads "Getting ready…" and is locked until the page has warmed up the Functions (at most 15 seconds), then unlocks | |
 | Pressing Start as soon as it unlocks does not lose the first answer | |
@@ -343,7 +343,7 @@ Owners are still empty: name one person for each row. Deadlines are suggestions,
 
 | Decision | Owner | Suggested deadline |
 |---|---|---|
-| Which teams still have an unverified email? Check the list in Firebase Console (Authentication) after 5 December and ask each team to verify | To be decided | Before the live test |
+| Which teams still have an unverified email? Check the list in Firebase Console (Authentication) before 11 December and ask each team to verify | To be decided | Before the live test |
 | Which teams qualify (for example, only verified payment) | To be decided | 8 December (registration closes) |
 | Slow replies: paid always-running Functions, a grace period, or accept the risk | To be decided | After the live test measures reply times |
 | One unique packet per team: who prepares them | To be decided | Before 11 December |
