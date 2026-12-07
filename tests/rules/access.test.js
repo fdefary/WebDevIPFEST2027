@@ -54,6 +54,7 @@ describe('Firestore Team access', () => {
     await assertFails(setDoc(doc(db, 'Team', 'other'), team('other')))
     await assertFails(setDoc(doc(db, 'Team', 'forged'), { ...initialTeam, payment_status: 'verified' }))
     await assertFails(setDoc(doc(db, 'Team', 'owner'), { ...initialTeam, isDemo: true }))
+    await assertFails(setDoc(doc(db, 'Team', 'owner'), { ...initialTeam, payment_tier: 'early_bird' }))
   })
 
   it('allows owner profile and pending payment-submission updates', async () => {
@@ -68,6 +69,7 @@ describe('Firestore Team access', () => {
     await seedTeam('owner')
     const db = env.authenticatedContext('owner').firestore()
     await assertFails(updateDoc(doc(db, 'Team', 'owner'), { payment_status: 'verified' }))
+    await assertFails(updateDoc(doc(db, 'Team', 'owner'), { payment_tier: 'early_bird' }))
     await assertFails(updateDoc(doc(db, 'Team', 'owner'), { 'sub_preliminary.final': true }))
   })
 

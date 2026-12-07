@@ -42,14 +42,15 @@ exports.updatePaymentVerifications = onCall({ region: 'asia-southeast2' }, async
   const teams = await Promise.all(request.data.updates.map(({ teamId }) => admin.firestore().doc(`Team/${teamId}`).get()))
   if (teams.some((snap) => !snap.exists)) throw new HttpsError('not-found', 'Team not found.')
   const batch = admin.firestore().batch()
-  for (const { teamId, kind, status } of request.data.updates) {
+  const actor = request.auth.token.email || request.auth.uid
+  const now = admin.firestore.FieldValue.serverTimestamp()
+  for (const { teamId, kind, status, tier } of request.data.updates) {
     const ref = admin.firestore().doc(`Team/${teamId}`)
     const data = kind === 'final' ? {
-      'final_reg.paymentStatus': status, 'final_reg.verifiedAt': admin.firestore.FieldValue.serverTimestamp(),
-      'final_reg.verifiedBy': request.auth.token.email || request.auth.uid
+      'final_reg.paymentStatus': status, 'final_reg.verifiedAt': now, 'final_reg.verifiedBy': actor
     } : {
-      payment_status: status, payment_verified_at: admin.firestore.FieldValue.serverTimestamp(),
-      payment_verified_by: request.auth.token.email || request.auth.uid
+      ...(status !== undefined && { payment_status: status, payment_verified_at: now, payment_verified_by: actor }),
+      ...(tier !== undefined && { payment_tier: tier, payment_tier_updated_at: now, payment_tier_updated_by: actor })
     }
     batch.update(ref, data)
   }

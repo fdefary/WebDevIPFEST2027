@@ -6,7 +6,8 @@ import { DB, AUTH, FUNCTIONS } from '../../app/index.js'
 import { privateStorageLink } from '../../shared/private-download.js'
 import { getRoleClaims } from '../../shared/role-claims.js'
 import { withoutDemoTeams } from '../../shared/demo-team.js'
-import { registrationPriceAt } from '../../shared/registration-pricing.js'
+import { teamSearchText, matchesSearch } from '../../shared/team-search.js'
+import { REGISTRATION_TIERS, registrationTierAt } from '../../shared/registration-pricing.js'
 
 // =====================================================================
 //   IPFEST 2027 CONFIG — cek dan isi bagian bertanda TODO
@@ -32,6 +33,10 @@ const FINAL_STATUSES = [
     { value: 'pending',               label: 'Pending' },
     { value: 'verified',              label: 'Verified' }
 ]
+// Kloter registrasi yang bisa dipilih Treasury (harga dari registration-pricing.js)
+const TIER_OPTIONS = Object.entries(REGISTRATION_TIERS).map(([value, t]) => ({
+    value, label: t.tier.replace(' Registration', ''), amount: t.amount
+}))
 
 // =====================================================================
 //   HELPERS
@@ -96,14 +101,28 @@ const competitionName = (t) => {
 }
 const finalStatusOf = (t) => String(t.final_reg?.paymentStatus ?? 'pending').toLowerCase()
 
+// Kloter yang dibayar tim:
+// 1. payment_tier yang dipilih Treasury di tab Verification, kalau ada;
+// 2. kalau belum pernah dipilih, kloter sesuai tanggal daftar (join_on);
+// 3. cadangan terakhir: payment_amount yang tercatat saat registrasi.
+const tierFromAmount = (amount) =>
+    Object.keys(REGISTRATION_TIERS).find(k => REGISTRATION_TIERS[k].amount === amount) ?? null
+
+const tierOf = (t) => {
+    if (REGISTRATION_TIERS[t.payment_tier]) return t.payment_tier
+    return registrationTierAt(toDate(joinedAtOf(t))) ?? tierFromAmount(t.payment_amount)
+}
+
 const isEarlyBird = (t) => {
-    const joined = toDate(joinedAtOf(t))
-    return joined ? registrationPriceAt(joined)?.tier === 'Early Bird' : null
+    const tier = tierOf(t)
+    return tier ? tier === 'early_bird' : null
 }
 
 const regFeeOf = (t) => {
+    const tier = tierOf(t)
+    if (tier) return REGISTRATION_TIERS[tier].amount
     if (typeof t.payment_amount === 'number') return t.payment_amount
-    return registrationPriceAt(toDate(joinedAtOf(t)))?.amount ?? null
+    return null
 }
 
 // Uang final yang sudah DIVERIFIKASI untuk satu tim (IDR).
@@ -120,6 +139,15 @@ const finalFeeOf = (t) => {
     const people = [fr.leader, ...(Array.isArray(fr.members) ? fr.members : [])].filter(Boolean)
     return people.reduce((sum, p) => sum + finalPersonPrice(p), 0)
 }
+
+const tierLabel = (tier) => TIER_OPTIONS.find(o => o.value === tier)?.label ?? '-'
+
+const tierSelect = (t, current) => `
+    <select class="form-select form-select-sm tr-tier-select" data-team-id="${esc(t.id)}" data-kind="tier" aria-label="Kloter registrasi ${esc(t.teamName)}">
+        ${current ? '' : '<option value="" selected disabled>Pilih</option>'}
+        ${TIER_OPTIONS.map(o => `<option value="${o.value}" ${o.value === current ? 'selected' : ''}>${o.label} (Rp ${rupiah(o.amount)})</option>`).join('')}
+    </select>
+`
 
 const regStatusClass = (v) => v === 'verified' ? 'bg-success' : v === 'rejected' ? 'bg-danger' : 'bg-warning'
 const finalStatusClass = (v) => v === 'verified' ? 'bg-success' : 'bg-warning'
@@ -143,6 +171,30 @@ const sortByJoined = (a, b) => {
     return da - db
 }
 
+// Tim tanpa tanggal daftar selalu di paling bawah, apa pun arah urutannya
+const sortByJoinedDesc = (a, b) => {
+    const da = toDate(joinedAtOf(a))?.getTime() ?? -Infinity
+    const db = toDate(joinedAtOf(b))?.getTime() ?? -Infinity
+    return db - da
+}
+const pendingFirst = (a, b) => (regStatusOf(a) === 'verified') - (regStatusOf(b) === 'verified')
+
+// Pilihan urutan di toolbar tabel
+const SORTERS = {
+    'pending-first': (a, b) => pendingFirst(a, b) || sortByJoined(a, b),
+    'joined-asc': sortByJoined,
+    'joined-desc': sortByJoinedDesc
+}
+
+// Saring (search) lalu urutkan sesuai toolbar
+const applyView = (teams, searchEl, sortEl, fallbackSort) => {
+    const query = searchEl?.value ?? ''
+    const filtered = query.trim()
+        ? teams.filter(t => matchesSearch(teamSearchText(t, competitionName(t)), query))
+        : teams
+    return [...filtered].sort(SORTERS[sortEl?.value] ?? SORTERS[fallbackSort])
+}
+
 // =====================================================================
 //   ELEMENTS & STATE
 // =====================================================================
@@ -153,6 +205,13 @@ const el = {
     verifiedTeams:  document.getElementById('verified-teams'),
     unverifiedTeams:document.getElementById('unverified-teams'),
     totalReg:       document.getElementById('total-reg'),
+    regDetailList:  document.getElementById('treasury-reg-detail-list'),
+    regDetailFoot:  document.getElementById('treasury-reg-detail-foot'),
+    regDetailExcel: document.getElementById('treasury-reg-detail-excel'),
+    regDetailSearch:document.getElementById('treasury-reg-detail-search'),
+    regDetailSort:  document.getElementById('treasury-reg-detail-sort'),
+    regSearch:      document.getElementById('treasury-reg-search'),
+    regSort:        document.getElementById('treasury-reg-sort'),
     regForm:        document.getElementById('treasury-privilage'),
     regList:        document.getElementById('treasury-team-list'),
     finalForm:      document.getElementById('treasury-privilage-final'),
@@ -162,6 +221,7 @@ const el = {
 }
 
 const REG_COLS = 10
+const REG_DETAIL_COLS = 7
 const FINAL_COLS = 9
 
 let unsubscribeTeams = null
@@ -170,7 +230,9 @@ let latestTeams = []
 // Perubahan yang belum disimpan (teamId -> status baru).
 // Disimpan terpisah supaya pilihan dropdown tidak hilang saat data Firestore berubah.
 const pendingReg = new Map()
+const pendingTier = new Map()
 const pendingFinal = new Map()
+const hasPending = () => pendingReg.size || pendingTier.size || pendingFinal.size
 
 // =====================================================================
 //   AUTH
@@ -193,6 +255,7 @@ onAuthStateChanged(AUTH, async (user) => {
     document.body.style.visibility = 'visible'
     if (!unsubscribeTeams) {
         showTableMessage(el.regList, REG_COLS, 'Loading data...')
+        showTableMessage(el.regDetailList, REG_DETAIL_COLS, 'Loading data...')
         showTableMessage(el.finalList, FINAL_COLS, 'Loading data...')
         unsubscribeTeams = onSnapshot(collection(DB, 'Team'), (snap) => {
             latestTeams = withoutDemoTeams(snap.docs).map(d => ({ id: d.id, ...d.data() }))
@@ -203,6 +266,7 @@ onAuthStateChanged(AUTH, async (user) => {
                 ? 'Akun ini tidak punya izin membaca data tim.'
                 : 'Gagal memuat data tim. Coba muat ulang halaman.'
             showTableMessage(el.regList, REG_COLS, msg)
+            showTableMessage(el.regDetailList, REG_DETAIL_COLS, msg)
             showTableMessage(el.finalList, FINAL_COLS, msg)
         })
     }
@@ -237,7 +301,139 @@ function renderDashboard(teams) {
     setText(el.verifiedTeams, String(verified.length))
     setText(el.unverifiedTeams, String(teams.length - verified.length))
     setText(el.totalReg, String(teams.length))
+
+    renderRegDetail(verified)
 }
+
+const regDetailRows = (verified) => applyView(verified, el.regDetailSearch, el.regDetailSort, 'joined-asc')
+
+// Rincian nominal registrasi per tim terverifikasi, sesuai kloter di tab Verification
+function renderRegDetail(verified) {
+    if (!el.regDetailList) return
+    if (verified.length === 0) {
+        showTableMessage(el.regDetailList, REG_DETAIL_COLS, 'Belum ada tim terverifikasi.')
+        if (el.regDetailFoot) el.regDetailFoot.innerHTML = ''
+        return
+    }
+
+    const rows = regDetailRows(verified)
+    const filtered = rows.length !== verified.length
+    if (rows.length === 0) {
+        showTableMessage(el.regDetailList, REG_DETAIL_COLS, 'No teams match your search.')
+        if (el.regDetailFoot) el.regDetailFoot.innerHTML = ''
+        return
+    }
+    el.regDetailList.innerHTML = rows.map((t, i) => {
+        const fee = regFeeOf(t)
+        const edited = REGISTRATION_TIERS[t.payment_tier] ? '' : ' <small class="text-muted">(auto)</small>'
+        return `
+            <tr>
+                <td>${i + 1}</td>
+                <td>${esc(t.teamName)}</td>
+                <td>${esc(t.leader?.university)}</td>
+                <td>${esc(competitionName(t))}</td>
+                <td>${formatDate(joinedAtOf(t))}</td>
+                <td>${esc(tierLabel(tierOf(t)))}${edited}</td>
+                <td class="text-end text-nowrap">${typeof fee === 'number' ? `Rp ${rupiah(fee)}` : '-'}</td>
+            </tr>
+        `
+    }).join('')
+
+    if (!el.regDetailFoot) return
+    const summary = TIER_OPTIONS.map(o => {
+        const teams = rows.filter(t => tierOf(t) === o.value)
+        return { ...o, count: teams.length, subtotal: teams.length * o.amount }
+    })
+    const total = rows.reduce((sum, t) => sum + (regFeeOf(t) ?? 0), 0)
+    el.regDetailFoot.innerHTML = summary.map(s => `
+        <tr class="tr-detail-sub">
+            <td colspan="${REG_DETAIL_COLS - 2}" class="text-end">${esc(s.label)} &times; ${s.count} teams (Rp ${rupiah(s.amount)})</td>
+            <td></td>
+            <td class="text-end text-nowrap">Rp ${rupiah(s.subtotal)}</td>
+        </tr>
+    `).join('') + `
+        <tr class="tr-detail-total">
+            <td colspan="${REG_DETAIL_COLS - 1}" class="text-end">Total Registration Fee (${rows.length} teams${filtered ? `, filtered from ${verified.length}` : ''})</td>
+            <td class="text-end text-nowrap">Rp ${rupiah(total)}</td>
+        </tr>
+    `
+}
+
+// Unduh rincian nominal registrasi sebagai Excel.
+// Dibangun dari data (bukan dari tabel HTML) supaya kolom nominal berupa angka
+// yang bisa langsung dijumlah/difilter di Excel.
+function downloadRegDetailExcel() {
+    const XLSX = window.XLSX
+    if (!XLSX) {
+        alert('Library Excel belum termuat. Periksa koneksi lalu muat ulang halaman.')
+        return
+    }
+    // Ikut search & urutan yang sedang tampil di tabel
+    const rows = regDetailRows(latestTeams.filter(t => regStatusOf(t) === 'verified'))
+    if (rows.length === 0) {
+        alert('Tidak ada tim terverifikasi untuk diunduh (cek kata kunci search).')
+        return
+    }
+
+    const header = ['No.', 'Team Name', 'Team Leader', 'University', 'Competition', 'Join On',
+        'Registration Tier', 'Tier Source', 'Amount (IDR)', 'Verified By', 'Verified At']
+    const body = rows.map((t, i) => [
+        i + 1,
+        t.teamName ?? '',
+        fullName(t.leader),
+        t.leader?.university ?? '',
+        competitionName(t),
+        toDate(joinedAtOf(t)) ?? '',
+        tierLabel(tierOf(t)),
+        REGISTRATION_TIERS[t.payment_tier] ? 'Edited by Treasury' : 'Auto (registration date)',
+        regFeeOf(t) ?? '',
+        t.payment_verified_by ?? '',
+        toDate(t.payment_verified_at) ?? ''
+    ])
+    const total = rows.reduce((sum, t) => sum + (regFeeOf(t) ?? 0), 0)
+    const detail = XLSX.utils.aoa_to_sheet([header, ...body, [], ['', '', '', '', '', '', '', 'TOTAL', total]], { cellDates: true })
+
+    const summaryRows = TIER_OPTIONS.map(o => {
+        const count = rows.filter(t => tierOf(t) === o.value).length
+        return [o.label, o.amount, count, count * o.amount]
+    })
+    const summary = XLSX.utils.aoa_to_sheet([
+        ['Registration Tier', 'Price (IDR)', 'Teams', 'Subtotal (IDR)'],
+        ...summaryRows,
+        ['TOTAL', '', rows.length, total]
+    ])
+
+    // Format angka & tanggal agar mudah dibaca
+    const range = (ws) => XLSX.utils.decode_range(ws['!ref'])
+    const formatCol = (ws, col, fmt) => {
+        for (let r = 1; r <= range(ws).e.r; r++) {
+            const cell = ws[XLSX.utils.encode_cell({ r, c: col })]
+            if (cell && (cell.t === 'n' || cell.t === 'd')) cell.z = fmt
+        }
+    }
+    formatCol(detail, 5, 'dd mmm yyyy hh:mm')
+    formatCol(detail, 8, '#,##0')
+    formatCol(detail, 10, 'dd mmm yyyy hh:mm')
+    formatCol(summary, 1, '#,##0')
+    formatCol(summary, 3, '#,##0')
+    detail['!cols'] = [6, 28, 26, 34, 36, 18, 20, 24, 14, 30, 18].map(wch => ({ wch }))
+    summary['!cols'] = [22, 14, 8, 16].map(wch => ({ wch }))
+
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, detail, 'Registration Detail')
+    XLSX.utils.book_append_sheet(workbook, summary, 'Summary per Tier')
+    XLSX.writeFile(workbook, `Registration_Payment_IPFEST2027_${new Date().toISOString().slice(0, 10)}.xlsx`)
+}
+
+el.regDetailExcel?.addEventListener('click', downloadRegDetailExcel)
+
+// Toolbar search & sort: render ulang dari data terakhir (pilihan dropdown yang belum disimpan tetap ada)
+const rerenderDetail = () => renderRegDetail(latestTeams.filter(t => regStatusOf(t) === 'verified'))
+const rerenderVerification = () => renderVerification(latestTeams)
+el.regDetailSearch?.addEventListener('input', rerenderDetail)
+el.regDetailSort?.addEventListener('change', rerenderDetail)
+el.regSearch?.addEventListener('input', rerenderVerification)
+el.regSort?.addEventListener('change', rerenderVerification)
 
 // =====================================================================
 //   VERIFICATION (pembayaran registrasi)
@@ -249,17 +445,19 @@ function renderVerification(teams) {
         return
     }
 
-    // Yang belum verified di atas, lalu urut tanggal daftar
-    const sorted = [...teams].sort((a, b) =>
-        (regStatusOf(a) === 'verified') - (regStatusOf(b) === 'verified') || sortByJoined(a, b)
-    )
+    // Default: yang belum verified di atas, lalu urut tanggal daftar
+    const sorted = applyView(teams, el.regSearch, el.regSort, 'pending-first')
+    if (sorted.length === 0) {
+        showTableMessage(el.regList, REG_COLS, 'No teams match your search.')
+        return
+    }
 
     const fragment = document.createDocumentFragment()
     sorted.forEach((t, i) => {
         const current = pendingReg.get(t.id) ?? regStatusOf(t)
-        const eb = isEarlyBird(t)
+        const tier = pendingTier.get(t.id) ?? tierOf(t)
         const row = document.createElement('tr')
-        if (pendingReg.has(t.id)) row.classList.add('tr-dirty')
+        if (pendingReg.has(t.id) || pendingTier.has(t.id)) row.classList.add('tr-dirty')
         row.innerHTML = `
             <td>${i + 1}</td>
             <td>${esc(t.teamName)}</td>
@@ -268,7 +466,7 @@ function renderVerification(teams) {
             <td>${esc(t.leader?.university)}</td>
             <td>${esc(competitionName(t))}</td>
             <td>${formatDate(joinedAtOf(t))}</td>
-            <td>${eb === null ? '-' : eb ? 'Yes' : 'No'}</td>
+            <td>${tierSelect(t, tier)}</td>
             <td>${linkCell(regProofOf(t))}</td>
             <td>${statusSelect(REG_STATUSES, current, `data-team-id="${esc(t.id)}" data-kind="reg"`, regStatusClass)}</td>
         `
@@ -365,6 +563,13 @@ function handleStatusChange(e) {
     const team = latestTeams.find(t => t.id === id)
     if (!team) return
 
+    if (kind === 'tier') {
+        if (select.value === tierOf(team)) pendingTier.delete(id)
+        else pendingTier.set(id, select.value)
+        select.closest('tr').classList.toggle('tr-dirty', pendingReg.has(id) || pendingTier.has(id))
+        return
+    }
+
     const original = kind === 'final' ? finalStatusOf(team) : regStatusOf(team)
     const map = kind === 'final' ? pendingFinal : pendingReg
     const clsFn = kind === 'final' ? finalStatusClass : regStatusClass
@@ -383,7 +588,7 @@ function handleStatusChange(e) {
         rows.push(next)
         next = next.nextElementSibling
     }
-    rows.forEach(r => r.classList.toggle('tr-dirty', map.has(id)))
+    rows.forEach(r => r.classList.toggle('tr-dirty', map.has(id) || (kind === 'reg' && pendingTier.has(id))))
 }
 
 el.regList?.addEventListener('change', handleStatusChange)
@@ -392,22 +597,35 @@ el.finalList?.addEventListener('change', handleStatusChange)
 // =====================================================================
 //   SIMPAN
 // =====================================================================
-async function saveChanges(form, map, label) {
+// Gabungkan perubahan status & kloter per tim (server menolak teamId ganda)
+function buildUpdates(label) {
+    if (label === 'final') {
+        return [...pendingFinal].map(([teamId, status]) => ({ teamId, status, kind: 'final' }))
+    }
+    const ids = new Set([...pendingReg.keys(), ...pendingTier.keys()])
+    return [...ids].map(teamId => ({
+        teamId,
+        kind: 'registration',
+        ...(pendingReg.has(teamId) && { status: pendingReg.get(teamId) }),
+        ...(pendingTier.has(teamId) && { tier: pendingTier.get(teamId) })
+    }))
+}
+
+async function saveChanges(form, maps, label) {
     const btn = form.querySelector('button[type="submit"]')
-    if (map.size === 0) {
+    const updates = buildUpdates(label)
+    if (updates.length === 0) {
         alert('Tidak ada perubahan untuk disimpan.')
         return
     }
-    if (!confirm(`Simpan ${map.size} perubahan status ${label}?`)) return
+    if (!confirm(`Simpan perubahan ${label} untuk ${updates.length} tim?`)) return
 
     const oldHtml = btn?.innerHTML
     if (btn) { btn.disabled = true; btn.innerHTML = 'Saving...' }
 
     try {
-        await httpsCallable(FUNCTIONS, 'updatePaymentVerifications')({
-            updates: [...map].map(([teamId, status]) => ({ teamId, status, kind: label === 'final' ? 'final' : 'registration' }))
-        })
-        map.clear()
+        await httpsCallable(FUNCTIONS, 'updatePaymentVerifications')({ updates })
+        maps.forEach(m => m.clear())
         renderAll()
         alert('✅ Perubahan tersimpan.')
     } catch (err) {
@@ -422,28 +640,29 @@ async function saveChanges(form, map, label) {
 
 el.regForm?.addEventListener('submit', (e) => {
     e.preventDefault()
-    saveChanges(el.regForm, pendingReg, 'registrasi')
+    saveChanges(el.regForm, [pendingReg, pendingTier], 'registrasi')
 })
 
 el.finalForm?.addEventListener('submit', (e) => {
     e.preventDefault()
-    saveChanges(el.finalForm, pendingFinal, 'final')
+    saveChanges(el.finalForm, [pendingFinal], 'final')
 })
 
 // =====================================================================
 //   CEGAH KEHILANGAN PERUBAHAN & LOG OUT
 // =====================================================================
 window.addEventListener('beforeunload', (e) => {
-    if (pendingReg.size || pendingFinal.size) {
+    if (hasPending()) {
         e.preventDefault()
         e.returnValue = ''
     }
 })
 
 el.logoutBtn?.addEventListener('click', () => {
-    if ((pendingReg.size || pendingFinal.size) &&
+    if (hasPending() &&
         !confirm('Ada perubahan yang belum disimpan. Tetap log out?')) return
     pendingReg.clear()
+    pendingTier.clear()
     pendingFinal.clear()
     if (unsubscribeTeams) { unsubscribeTeams(); unsubscribeTeams = null }
     signOut(AUTH)
@@ -452,4 +671,4 @@ el.logoutBtn?.addEventListener('click', () => {
 })
 
 // Diekspor hanya untuk pengujian
-export { finalFeeOf, regFeeOf, isEarlyBird }
+export { finalFeeOf, regFeeOf, isEarlyBird, tierOf }

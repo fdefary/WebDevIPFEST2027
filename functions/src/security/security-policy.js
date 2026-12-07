@@ -10,11 +10,18 @@ const INFO_DOCS = {
   'plan of development': 'G9gLvFCkxiviK2UDc5qX', 'paper and poster': 'BzdUKfPbIbyRYlLJmk1c',
   'well design': 'YgdwqPY6IIhqSDY45UMH', 'hackaton': '6gRhBNQ5yjBMg1tbK66d'
 }
+const REGISTRATION_TIERS = ['early_bird', 'normal', 'late']
+// Registrasi boleh mengubah status, kloter (tier), atau keduanya; final hanya status.
+function validPaymentUpdate(update) {
+  if (!update || typeof update !== 'object' || !validTeamId(update.teamId)) return false
+  if (update.kind === 'final') return update.tier === undefined && ['pending', 'verified'].includes(update.status)
+  if (update.kind !== 'registration' || (update.status === undefined && update.tier === undefined)) return false
+  return (update.status === undefined || ['pending_verification', 'verified'].includes(update.status))
+    && (update.tier === undefined || REGISTRATION_TIERS.includes(update.tier))
+}
 function assertPaymentUpdates(updates) {
-  if (!Array.isArray(updates) || !updates.length || updates.length > 450 || updates.some((update) =>
-    !update || typeof update !== 'object' || !validTeamId(update.teamId) || !['registration', 'final'].includes(update.kind)
-    || !(update.kind === 'registration' ? ['pending_verification', 'verified'] : ['pending', 'verified']).includes(update.status))
-    || new Set(updates.map((update) => update?.teamId)).size !== updates.length) {
+  if (!Array.isArray(updates) || !updates.length || updates.length > 450 || !updates.every(validPaymentUpdate)
+    || new Set(updates.map((update) => update.teamId)).size !== updates.length) {
     throw new Error('Invalid payment updates')
   }
 }

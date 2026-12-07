@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { registrationPriceAt } from '../src/shared/registration-pricing.js';
+import { REGISTRATION_TIERS, registrationPriceAt, registrationTierAt } from '../src/shared/registration-pricing.js';
 
 test('registration prices switch at exact WIB midnight boundaries', () => {
   assert.equal(registrationPriceAt('2026-11-04T16:59:59.999Z').amount, 150000);
@@ -22,4 +22,15 @@ test('smart competition closes after December 8 23:59 WIB', () => {
 test('invalid dates do not produce a payable price', () => {
   assert.equal(registrationPriceAt('not a date'), null);
   assert.equal(registrationPriceAt(null), null);
+});
+
+test('maps join dates to registration tiers without the closing cutoff', () => {
+  assert.equal(registrationTierAt('2026-11-11T16:59:59.999Z'), 'early_bird');
+  assert.equal(registrationTierAt('2026-11-11T17:00:00.000Z'), 'normal');
+  assert.equal(registrationTierAt('2026-12-04T16:59:59.999Z'), 'normal');
+  assert.equal(registrationTierAt('2026-12-04T17:00:00.000Z'), 'late');
+  assert.equal(registrationTierAt('2026-12-20T00:00:00.000Z'), 'late');
+  assert.equal(registrationTierAt(null), null);
+  assert.deepEqual(Object.fromEntries(Object.entries(REGISTRATION_TIERS).map(([k, t]) => [k, t.amount])),
+    { early_bird: 150000, normal: 175000, late: 225000 });
 });

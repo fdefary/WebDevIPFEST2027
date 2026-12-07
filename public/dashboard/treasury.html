@@ -166,6 +166,36 @@
 									</div>
 								</div>
 							</div>
+
+							<h6 class="tr-section-label mt-4">Registration Payment Detail</h6>
+							<p class="tr-help">Amount paid by each verified team, based on the registration tier set in the Verification tab. Teams whose tier has never been edited use the tier matching their registration date (auto).</p>
+							<div class="tr-toolbar" role="search">
+								<input type="search" id="treasury-reg-detail-search" class="form-control" placeholder="Search team, name, university" title="Search team, university, competition, or any leader or member name, email, phone or student ID" aria-label="Search teams">
+								<select id="treasury-reg-detail-sort" class="form-select" aria-label="Sort teams">
+									<option value="joined-asc" selected>Join on: oldest first</option>
+									<option value="joined-desc">Join on: newest first</option>
+								</select>
+							</div>
+							<div class="overflow-auto tr-table-wrap">
+								<table class="table tr-detail-table">
+									<thead>
+										<tr>
+											<th scope="col">No.</th>
+											<th scope="col">Team Name</th>
+											<th scope="col">University</th>
+											<th scope="col">Competition</th>
+											<th scope="col">Join on</th>
+											<th scope="col">Registration Tier</th>
+											<th scope="col" class="text-end">Amount</th>
+										</tr>
+									</thead>
+									<tbody id="treasury-reg-detail-list"></tbody>
+									<tfoot id="treasury-reg-detail-foot"></tfoot>
+								</table>
+							</div>
+							<div class="d-flex justify-content-end py-2">
+								<button type="button" class="btn btn-light border border-primary rounded-pill text-primary py-2 px-4 mt-3 tr-save" id="treasury-reg-detail-excel"><i class="bi bi-file-earmark-excel-fill me-2"></i>Download Excel</button>
+							</div>
 						</div>
 					</div>
 
@@ -173,6 +203,14 @@
 					<div class="tab-pane fade" id="nav-profile" role="tabpanel" aria-labelledby="nav-profile-tab" tabindex="0">
 						<div class="dashboard-panel">
 							<h3 class="tr-panel-title"><i class="bi bi-patch-check-fill"></i> Registration Verification</h3>
+							<div class="tr-toolbar" role="search">
+								<input type="search" id="treasury-reg-search" class="form-control" placeholder="Search team, name, university" title="Search team, university, competition, or any leader or member name, email, phone or student ID" aria-label="Search teams">
+								<select id="treasury-reg-sort" class="form-select" aria-label="Sort teams">
+									<option value="pending-first" selected>Pending first</option>
+									<option value="joined-asc">Join on: oldest first</option>
+									<option value="joined-desc">Join on: newest first</option>
+								</select>
+							</div>
 							<form id="treasury-privilage">
 								<div class="overflow-auto tr-table-wrap">
 									<table class="table">
@@ -185,7 +223,7 @@
 												<th scope="col">University</th>
 												<th scope="col">Competition</th>
 												<th scope="col">Join on</th>
-												<th scope="col">Early Bird</th>
+												<th scope="col">Registration Tier</th>
 												<th scope="col">Proof Link</th>
 												<th scope="col">Payment Status</th>
 											</tr>
@@ -265,6 +303,7 @@
 	<script src="../static/lib/owlcarousel/owl.carousel.min.js"></script>
 	<script src="../static/lib/lightbox/js/lightbox.min.js"></script>
 	<script src="../static/js/main.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/xlsx@latest/dist/xlsx.full.min.js"></script>
 	<script src="../dist/bootstrap.bundle.js" data-entry="treasury"></script>
 
 	<script>

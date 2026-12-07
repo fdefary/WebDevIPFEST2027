@@ -156,7 +156,7 @@ assert.doesNotMatch(competitionManager, /twibbonCell|followIgCell/, 'Competition
 const treasuryRegistrationTable = treasuryHtml.match(/<table class="table">[\s\S]*?<tbody id="treasury-team-list">[\s\S]*?<\/table>/)?.[0] ?? '';
 assert.deepEqual(
   [...treasuryRegistrationTable.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map(([, label]) => label),
-  ['No.', 'Team Name', 'Team Leader', 'Members', 'University', 'Competition', 'Join on', 'Early Bird', 'Proof Link', 'Payment Status'],
+  ['No.', 'Team Name', 'Team Leader', 'Members', 'University', 'Competition', 'Join on', 'Registration Tier', 'Proof Link', 'Payment Status'],
   'Treasury registration table headers must match the current registration data'
 );
 assert.match(treasury, /const REG_COLS = 10/, 'Treasury empty and error rows must span the 10 registration columns');

@@ -356,3 +356,46 @@ html body.tr-page .tr-stage .tr-save:disabled { opacity: .55; cursor: not-allowe
 	.tr-stage .tr-stat { opacity: 1 !important; }
 	.tr-divider span { width: 90px; }
 }
+
+/* ---------- Rincian nominal registrasi (Dashboard) ---------- */
+.tr-stage .tr-help { color: rgba(248, 245, 242, .7); font-size: 13px; margin: -.25rem 0 .75rem; }
+.tr-stage .table tfoot td {
+	background-color: var(--g-navy-deep) !important;
+	color: var(--g-ivory) !important;
+	-webkit-text-fill-color: var(--g-ivory) !important;
+	font-size: 13px;
+	padding: 10px 12px !important;
+	border-color: rgba(248, 245, 242, .12) !important;
+}
+.tr-stage .table tfoot .tr-detail-sub:first-child td { border-top: 2px solid var(--g-gold) !important; }
+.tr-stage .table tfoot .tr-detail-total td {
+	color: var(--g-gold) !important;
+	-webkit-text-fill-color: var(--g-gold) !important;
+	font-weight: 700;
+	font-size: 14px;
+}
+html body.tr-page .tr-stage .table .tr-tier-select { min-width: 210px; }
+
+/* ---------- Toolbar search & sort ---------- */
+.tr-stage .tr-toolbar {
+	display: grid;
+	grid-template-columns: minmax(200px, 1fr) minmax(200px, 240px);
+	gap: .5rem;
+	margin-bottom: .75rem;
+}
+.tr-stage .tr-toolbar .form-control,
+.tr-stage .tr-toolbar .form-select {
+	background-color: var(--g-navy-deep);
+	color: var(--g-ivory);
+	border: 1px solid rgba(230, 199, 42, .5);
+}
+.tr-stage .tr-toolbar select option { background: var(--g-navy-deep); color: var(--g-ivory); }
+.tr-stage .tr-toolbar .form-control::placeholder { color: rgba(248, 245, 242, .55); }
+.tr-stage .tr-toolbar .form-control:focus,
+.tr-stage .tr-toolbar .form-select:focus {
+	border-color: var(--g-gold);
+	box-shadow: 0 0 0 .2rem rgba(230, 199, 42, .25);
+}
+@media (max-width: 575px) {
+	.tr-stage .tr-toolbar { grid-template-columns: 1fr; }
+}

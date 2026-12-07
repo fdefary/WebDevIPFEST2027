@@ -13,6 +13,17 @@ test('validates payment batches and status enums', () => {
   assert.throws(() => assertPaymentUpdates(Array.from({ length: 451 }, (_, i) => ({ teamId: String(i), kind: 'final', status: 'verified' }))))
 })
 
+test('validates registration tier edits', () => {
+  assert.doesNotThrow(() => assertPaymentUpdates([{ teamId: 't1', kind: 'registration', tier: 'late' }]))
+  assert.doesNotThrow(() => assertPaymentUpdates([{ teamId: 't1', kind: 'registration', status: 'verified', tier: 'early_bird' }]))
+  assert.doesNotThrow(() => assertPaymentUpdates([{ teamId: 't1', kind: 'registration', status: 'verified' }]))
+  assert.throws(() => assertPaymentUpdates([{ teamId: 't1', kind: 'registration' }]))
+  assert.throws(() => assertPaymentUpdates([{ teamId: 't1', kind: 'registration', tier: 'super_early' }]))
+  assert.throws(() => assertPaymentUpdates([{ teamId: 't1', kind: 'registration', tier: 150000 }]))
+  assert.throws(() => assertPaymentUpdates([{ teamId: 't1', kind: 'final', status: 'verified', tier: 'normal' }]))
+  assert.throws(() => assertPaymentUpdates([null]))
+})
+
 test('validates allowed result fields and bounds', () => {
   assert.doesNotThrow(() => assertResult('rank', 10000))
   assert.doesNotThrow(() => assertResult('score', 250))
