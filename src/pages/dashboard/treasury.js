@@ -611,6 +611,19 @@ function buildUpdates(label) {
     }))
 }
 
+// Pesan sesuai kode error callable, supaya penyebabnya jelas (bukan selalu "cek koneksi")
+function saveErrorMessage(err) {
+    const code = String(err?.code ?? '').replace(/^functions\//, '')
+    const messages = {
+        'permission-denied': 'Gagal menyimpan: akun ini tidak punya role treasury.',
+        'unauthenticated': 'Gagal menyimpan: sesi login berakhir. Silakan log in ulang.',
+        'invalid-argument': 'Gagal menyimpan: server menolak data perubahan. Kemungkinan Cloud Function updatePaymentVerifications belum diperbarui (belum mendukung perubahan kloter).',
+        'not-found': 'Gagal menyimpan: salah satu tim tidak ditemukan (mungkin sudah dihapus). Muat ulang halaman.',
+        'unavailable': 'Gagal menyimpan: server tidak dapat dihubungi. Periksa koneksi lalu coba lagi.'
+    }
+    return messages[code] ?? `Gagal menyimpan (${code || 'unknown'}). Coba lagi atau hubungi admin web.`
+}
+
 async function saveChanges(form, maps, label) {
     const btn = form.querySelector('button[type="submit"]')
     const updates = buildUpdates(label)
@@ -630,9 +643,7 @@ async function saveChanges(form, maps, label) {
         alert('✅ Perubahan tersimpan.')
     } catch (err) {
         console.error('Save failed', err)
-        alert(err.code === 'permission-denied'
-            ? 'Gagal menyimpan: akun ini tidak punya izin menulis (cek Firestore Security Rules).'
-            : 'Gagal menyimpan. Periksa koneksi lalu coba lagi.')
+        alert(saveErrorMessage(err))
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = oldHtml }
     }
