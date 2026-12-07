@@ -34,21 +34,47 @@ function message(text, kind = 'info', boxId = 'exam-admin-message') {
 const sessionMessage = (text, kind) => message(text, kind, 'session-message')
 
 // Each team has one session, so a team that has one can only be changed from that session.
+// The typed filter narrows the list; the chosen team always stays listed so it is never lost.
 function renderTeamOptions(editingSessionId) {
   const select = byId('session-team')
   const taken = new Set(dashboard.sessions
     .filter((session) => session.teamId && session.sessionId !== editingSessionId)
     .map((session) => session.teamId))
   const selected = select.value
+  const words = String(byId('session-team-search')?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const matches = (team) => {
+    const text = [team.teamName, team.university, team.teamId].filter(Boolean).join(' ').toLowerCase()
+    return words.every((word) => text.includes(word))
+  }
   select.replaceChildren(new Option('None (draft)', ''))
+  let shown = 0
   for (const team of dashboard.teams) {
+    if (team.teamId !== selected && !matches(team)) continue
     const note = taken.has(team.teamId) ? ' (has a session: use Edit on its row)' : ''
     const option = new Option(`${team.teamName} — ${team.university}${note}`, team.teamId)
     option.disabled = taken.has(team.teamId)
     select.add(option)
+    shown += 1
+  }
+  if (words.length && !shown) {
+    const none = new Option('No team matches this name', '__none__')
+    none.disabled = true
+    select.add(none)
   }
   const stillAvailable = dashboard.teams.some((team) => team.teamId === selected && !taken.has(team.teamId))
   select.value = stillAvailable ? selected : ''
+}
+
+// Typing picks the first available team that matches, so the admin can type and save.
+function filterTeams() {
+  const select = byId('session-team')
+  if (select.disabled) return
+  select.value = ''
+  renderTeamOptions(byId('session-id').value)
+  if (!byId('session-team-search').value.trim()) return
+  const first = Array.from(select.children)
+    .find((option) => option.value && option.value !== '__none__' && !option.disabled)
+  if (first) select.value = first.value
 }
 
 function formatError(error) {
@@ -506,11 +532,13 @@ function renderSessions() {
     edit.addEventListener('click', () => {
       byId('session-id').value = session.sessionId
       byId('session-packet').value = session.packetId
+      byId('session-team-search').value = ''
       renderTeamOptions(session.sessionId)
       byId('session-team').value = session.teamId || ''
       byId('session-opens').value = dateValue(session.opensAt)
       byId('session-closes').value = dateValue(session.closesAt)
       byId('session-team').disabled = Boolean(session.teamId)
+      byId('session-team-search').disabled = Boolean(session.teamId)
       // The server refuses this change too; the export pairs answers with the session's packet.
       byId('session-packet').disabled = Boolean(attempt)
       byId('session-opens').disabled = Boolean(attempt)
@@ -556,10 +584,17 @@ byId('packet-import').addEventListener('click', importPacket)
 byId('packet-add-row').addEventListener('click', addQuestionRow)
 byId('packet-save').addEventListener('click', savePacket)
 byId('session-search').addEventListener('input', renderSessions)
+byId('session-team-search').addEventListener('input', filterTeams)
+// Enter keeps the picked team instead of saving the form early.
+byId('session-team-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') event.preventDefault()
+})
 byId('session-reset').addEventListener('click', () => {
   byId('exam-session-form').reset()
   byId('session-id').value = ''
   byId('session-team').disabled = false
+  byId('session-team-search').disabled = false
+  byId('session-team-search').value = ''
   byId('session-packet').disabled = false
   byId('session-opens').disabled = false
   renderTeamOptions('')

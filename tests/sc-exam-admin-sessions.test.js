@@ -185,6 +185,34 @@ test('keeps the team available only while its own session is being edited', asyn
   assert.equal(page.team('taken').disabled, true)
 })
 
+test('typing a team name narrows the list and picks the first available match', async () => {
+  const page = await openAdmin()
+  const search = page.$('session-team-search')
+  search.value = 'free'
+  search.emit('input')
+  assert.deepEqual(page.$('session-team').children.map((option) => option.value), ['', 'free'])
+  assert.equal(page.$('session-team').value, 'free')
+  search.value = 'taken'
+  search.emit('input')
+  assert.equal(page.$('session-team').value, '', 'a team with a session is never picked')
+  search.value = 'nobody'
+  search.emit('input')
+  assert.equal(page.team('__none__').disabled, true)
+  assert.equal(page.$('session-team').value, '')
+  page.$('session-reset').click()
+  assert.equal(search.value, '')
+  assert.equal(page.$('session-team').children.length, 3)
+})
+
+test('locks the team finder while an assigned session is edited', async () => {
+  const page = await openAdmin()
+  page.edit(0)
+  assert.equal(page.$('session-team-search').disabled, true)
+  page.$('session-team-search').value = 'free'
+  page.$('session-team-search').emit('input')
+  assert.equal(page.$('session-team').value, 'taken')
+})
+
 test('keeps taken teams unavailable while a draft is being edited', async () => {
   const page = await openAdmin()
   page.edit(1)

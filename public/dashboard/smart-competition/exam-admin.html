@@ -152,7 +152,7 @@
 				<form id="exam-session-form" class="row g-3 align-items-end mb-3">
 					<input id="session-id" type="hidden">
 					<div class="col-lg-6"><label for="session-packet" class="form-label">Packet</label><select id="session-packet" class="form-select" required></select></div>
-					<div class="col-lg-6"><label for="session-team" class="form-label">Team</label><select id="session-team" class="form-select"><option value="">None (draft)</option></select></div>
+					<div class="col-lg-6"><label for="session-team" class="form-label">Team</label><input type="search" id="session-team-search" class="form-control form-control-sm mb-2" placeholder="Type a team name to find it" title="Filter the team list by team name, university or team ID. The first available match is selected." aria-label="Find a team by name" aria-controls="session-team" autocomplete="off"><select id="session-team" class="form-select"><option value="">None (draft)</option></select></div>
 					<div class="col-lg-5"><label for="session-opens" class="form-label">Opens</label><input id="session-opens" type="datetime-local" class="form-control" required></div>
 					<div class="col-lg-5"><label for="session-closes" class="form-label">Closes</label><input id="session-closes" type="datetime-local" class="form-control" required></div>
 					<div class="col-lg-2 d-grid"><button class="btn btn-primary" type="submit">Save session</button></div>
