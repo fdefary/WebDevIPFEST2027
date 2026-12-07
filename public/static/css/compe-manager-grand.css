@@ -85,10 +85,21 @@ body.manager-page h1, body.manager-page h2, body.manager-page h3 {
 	border: 1px solid var(--g-slate);
 	color: var(--g-navy);
 }
+/* Daftar pilihan dropdown (Final, Rank, dll.) harus gelap di atas latar terang.
+   Aturan global grand-subpage.css "main .container *" memaksa semua teks jadi
+   ivory dengan !important, termasuk <option>, sehingga pilihannya tak terbaca.
+   Selector ini lebih spesifik supaya menang. */
+html body .manager-stage select option,
+html body .manager-stage select optgroup,
 .manager-stage .table tbody td .form-select option {
-	color: #16213E;
-	-webkit-text-fill-color: #16213E;
-	background-color: #F8F5F2;
+	color: #16213E !important;
+	-webkit-text-fill-color: #16213E !important;
+	background-color: #F8F5F2 !important;
+}
+html body .manager-stage select option:checked {
+	color: #FFFFFF !important;
+	-webkit-text-fill-color: #FFFFFF !important;
+	background-color: #16213E !important;
 }
 .manager-stage .table tbody td select.form-select {
 	-webkit-text-fill-color: currentColor !important;
@@ -186,6 +197,12 @@ body.manager-page h1, body.manager-page h2, body.manager-page h3 {
 .status-failed  { background: #fff1f2 !important; color: #be123c !important; border-color: #fda4af !important; }
 .status-pending { background: rgba(230, 199, 42, .2) !important; color: var(--g-gold) !important; border-color: var(--g-gold) !important; }
 .rank-pill      { background: rgba(248, 245, 242, .15) !important; color: var(--g-ivory) !important; border: 2px solid var(--g-slate) !important; }
+/* Warna teks pill harus menang dari aturan global grand-subpage.css "main .container *"
+   (ivory + !important) yang membuat teks Passed/Failed tak terlihat di latar terang. */
+html body .manager-stage select.select-pill.status-passed  { color: #1b5e20 !important; -webkit-text-fill-color: #1b5e20 !important; }
+html body .manager-stage select.select-pill.status-failed  { color: #be123c !important; -webkit-text-fill-color: #be123c !important; }
+html body .manager-stage select.select-pill.status-pending { color: var(--g-gold) !important; -webkit-text-fill-color: var(--g-gold) !important; }
+html body .manager-stage select.select-pill.rank-pill      { color: var(--g-ivory) !important; -webkit-text-fill-color: var(--g-ivory) !important; }
 .badge-ipfest   { font-size: 10px; padding: 5px 10px; border-radius: 8px; font-weight: 800; text-transform: uppercase; }
 
 /* Beri ruang di bawah navbar tetap */
