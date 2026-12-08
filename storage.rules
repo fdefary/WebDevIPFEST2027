@@ -54,6 +54,12 @@ service firebase.storage {
       return signedIn() && team(request.auth.uid).competition == competition;
     }
 
+    // Case hanya untuk peserta yang pembayaran registrasinya sudah diverifikasi Treasury
+    function verifiedParticipantIn(competition) {
+      return participantIn(competition)
+        && team(request.auth.uid).get('payment_status', '') == 'verified';
+    }
+
     function validUpload() {
       return request.resource != null
         && resource == null
@@ -64,7 +70,7 @@ service firebase.storage {
     }
 
     match /Case/{competition}/{allPaths=**} {
-      allow read: if managerFor(competition) || participantIn(competition);
+      allow read: if managerFor(competition) || verifiedParticipantIn(competition);
       allow create: if managerFor(competition) && validUpload();
     }
 

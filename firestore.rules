@@ -38,6 +38,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/Team/$(request.auth.uid)).data.competition == competition;
     }
 
+    // Case hanya untuk peserta kompetisi itu yang pembayaran registrasinya sudah diverifikasi Treasury
+    function verifiedParticipantFor(competition) {
+      return participantFor(competition)
+        && get(/databases/$(database)/documents/Team/$(request.auth.uid)).data.get('payment_status', '') == 'verified';
+    }
+
     function validAttendanceIdentity(email) {
       return request.resource.data.email == email
         && request.resource.data.email is string
@@ -172,7 +178,7 @@ service cloud.firestore {
 
     match /Information/{infoId} {
       allow get, list: if managerFor(resource.data.competition_name)
-        || participantFor(resource.data.competition_name);
+        || verifiedParticipantFor(resource.data.competition_name);
       allow update: if false;
     }
 

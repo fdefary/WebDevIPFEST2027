@@ -7,7 +7,9 @@ const bccManager = { uid: 'manager', role: 'competition_manager', competition: '
 const delegatesRelation = { uid: 'delegates', role: 'delegates_relation' }
 const treasury = { uid: 'treasury', role: 'treasury' }
 const teams = {
-  owner: { competition: 'business case', leader: {}, members: [{}, {}] },
+  owner: { competition: 'business case', payment_status: 'verified', leader: {}, members: [{}, {}] },
+  unpaid: { competition: 'business case', payment_status: 'unpaid', leader: {}, members: [] },
+  pending: { competition: 'business case', payment_status: 'pending_verification', leader: {}, members: [] },
   smart: { competition: 'smart competition', leader: {}, members: [{}] }
 }
 const teamLookup = async (uid) => teams[uid] ?? null
@@ -22,6 +24,12 @@ test('authorizes only verified managers and participants for the matching Case',
   assert.equal(await authorizeStoragePath({ ...bccManager, role: null }, 'Case/business case/v1.pdf', teamLookup), false)
   assert.equal(await authorizeStoragePath(owner, 'Case/business case/v1.pdf', teamLookup), true)
   assert.equal(await authorizeStoragePath(owner, 'Case/smart competition/v1.pdf', teamLookup), false)
+})
+
+test('participants without a verified registration payment cannot read the Case', async () => {
+  for (const uid of ['unpaid', 'pending']) {
+    assert.equal(await authorizeStoragePath({ uid }, 'Case/business case/v1.pdf', teamLookup), false, uid)
+  }
 })
 
 test('authorizes Delegates Relation only for registered student cards', async () => {

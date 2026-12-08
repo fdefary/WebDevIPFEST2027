@@ -86,6 +86,8 @@
 		tabButtons.forEach(function (btn) {
 			btn.addEventListener('click', function (e) {
 				e.preventDefault();
+				// Tab yang dikunci (mis. payment belum verified) tidak boleh dibuka
+				if (this.dataset.locked === 'true') return;
 				tabButtons.forEach(function (b) { b.classList.remove('active'); });
 				this.classList.add('active');
 

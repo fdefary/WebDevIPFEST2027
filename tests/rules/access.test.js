@@ -160,8 +160,10 @@ describe('Firestore active collection access', () => {
   })
 
   it('limits Information to same-competition reads and manager case-link updates', async () => {
-    await seedTeam('bcc-team', team('bcc-team', 'business case'))
+    await seedTeam('bcc-team', { ...team('bcc-team', 'business case'), payment_status: 'verified' })
     await seedTeam('sc-team', team('sc-team', 'smart competition'))
+    await seedTeam('bcc-unpaid', team('bcc-unpaid', 'business case'))
+    await seedTeam('bcc-pending', { ...team('bcc-pending', 'business case'), payment_status: 'pending_verification' })
     await env.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore()
       await setDoc(doc(db, 'Information', 'bcc-case'), { competition_name: 'business case', prelim_case_link: null })
@@ -173,6 +175,12 @@ describe('Firestore active collection access', () => {
     await assertSucceeds(getDoc(doc(owner, 'Information', 'bcc-case')))
     await assertSucceeds(getDocs(query(collection(owner, 'Information'), where('competition_name', '==', 'business case'))))
     await assertFails(getDoc(doc(owner, 'Information', 'sc-case')))
+    for (const uid of ['bcc-unpaid', 'bcc-pending']) {
+      const unverified = env.authenticatedContext(uid).firestore()
+      await assertFails(getDoc(doc(unverified, 'Information', 'bcc-case')))
+      await assertFails(getDocs(query(collection(unverified, 'Information'), where('competition_name', '==', 'business case'))))
+    }
+    await assertSucceeds(getDoc(doc(manager, 'Information', 'bcc-case')))
     await assertFails(updateDoc(doc(manager, 'Information', 'bcc-case'), { prelim_case_link: 'Case/business case/v1.pdf' }))
     await assertFails(updateDoc(doc(manager, 'Information', 'bcc-case'), { unrelated: true }))
     await assertFails(getDoc(doc(wrongManager, 'Information', 'bcc-case')))
@@ -286,6 +294,12 @@ describe('Storage access', () => {
     await assertFails(uploadBytes(ref(manager, 'Case/business case/case.pdf'), new Uint8Array([2]), { contentType: 'application/pdf' }))
     await assertFails(deleteObject(ref(manager, 'Case/business case/case.pdf')))
     await assertFails(uploadBytes(ref(wrongManager, 'Case/business case/case.pdf'), new Uint8Array([1]), { contentType: 'application/pdf' }))
+    await assertSucceeds(getBytes(ref(manager, 'Case/business case/case.pdf')))
+    // Peserta yang pembayarannya belum diverifikasi tidak boleh membaca case
+    await assertFails(getBytes(ref(owner, 'Case/business case/case.pdf')))
+    await seedTeam('bcc-pending', { ...team('bcc-pending', 'business case'), payment_status: 'pending_verification' })
+    await assertFails(getBytes(ref(env.authenticatedContext('bcc-pending').storage(), 'Case/business case/case.pdf')))
+    await seedTeam('bcc-team', { ...team('bcc-team', 'business case'), payment_status: 'verified' })
     await assertSucceeds(getBytes(ref(owner, 'Case/business case/case.pdf')))
     await assertFails(getBytes(ref(owner, 'Case/smart competition/case.pdf')))
   })

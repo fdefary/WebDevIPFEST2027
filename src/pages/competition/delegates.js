@@ -574,8 +574,11 @@ function isSubmissionOpen() {
 function setupPrelimTab(paymentStatus) {
     const prelimTab = document.getElementById("nav-profile-tab");
 
+    if (!prelimTab) return;
+
     if (paymentStatus !== "verified") {
-  
+        // Dibaca script tab di delegates.html supaya panel Preliminary tidak dibuka
+        prelimTab.dataset.locked = "true";
         prelimTab.removeAttribute("data-bs-toggle");
 
         prelimTab.addEventListener("click", function (e) {
@@ -584,7 +587,7 @@ function setupPrelimTab(paymentStatus) {
         });
 
     } else {
- 
+        delete prelimTab.dataset.locked;
         prelimTab.setAttribute("data-bs-toggle", "tab");
     }
 }
@@ -592,8 +595,15 @@ function setupPrelimTab(paymentStatus) {
 // =====================================
 // LOAD PRELIM CASE
 // =====================================
-export async function loadPrelimCase(currentUserID) {
+export async function loadPrelimCase(currentUserID, paymentStatus) {
     try {
+        // Jangan isi link case ke DOM sebelum payment diverifikasi
+        if (paymentStatus !== "verified") {
+            setCaseLink(delCasePrelimLink, null, "⚠️ Your payment has not been verified. Please complete the payment to access the Preliminary Case.");
+            setCaseLink(document.getElementById("del-case-final-download"), null, "⚠️ Your payment has not been verified.");
+            return;
+        }
+
         console.log("Starting loadPrelimCase...");
         console.log("Current user ID:", currentUserID);
 

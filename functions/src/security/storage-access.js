@@ -68,7 +68,8 @@ async function authorizeStoragePath(user, path, teamLookup) {
     const managerCompetition = user.role === 'competition_manager' ? user.competition : null
     if (managerCompetition === competition) return true
     const team = await teamLookup(user.uid)
-    return Boolean(team && team.competition === competition)
+    // Case hanya untuk peserta yang pembayaran registrasinya sudah diverifikasi
+    return Boolean(team && team.competition === competition && team.payment_status === 'verified')
   }
 
   return false
