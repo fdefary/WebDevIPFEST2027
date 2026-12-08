@@ -90,11 +90,8 @@ async function assignExamSession(db, auth, input = {}) {
     if (previous && previous.packetId !== packetId && attempt?.exists) {
       throw examError('failed-precondition', 'The team has already started this exam, so its packet can no longer be changed.')
     }
-    // Question timers run from the start of the attempt, so a later opening time would hide the exam without
-    // pausing it. Compared to the minute, because that is all the admin form keeps.
-    if (previous && attempt?.exists && Math.floor(timestampMs(previous.opensAt) / 60_000) !== Math.floor(opensAtMs / 60_000)) {
-      throw examError('failed-precondition', 'The team has already started this exam, so its opening time can no longer be changed.')
-    }
+    // Opening and closing times may be overridden even after the team has started. Question timers keep
+    // running from the start of the attempt, so a later opening time hides the exam without pausing it.
 
     const now = new Date()
     const updated = {

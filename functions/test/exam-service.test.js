@@ -303,24 +303,12 @@ test('allows the packet to change until the team starts its attempt', async () =
   assert.equal(db.records['SC_ExamSessions/session-1'].packetId, 'packet-2')
 })
 
-// The question timer runs from the start of the attempt, so a later opening time would not pause it.
-test('blocks a new opening time once the team has started', async () => {
+test('allows the opening and closing times to be overridden once the team has started', async () => {
   const db = memoryDb(assignedRecords({ 'SC_ExamAttempts/team-1': { sessionId: 'session-1', status: 'in_progress' } }))
-  await assert.rejects(assignExamSession(db, examAdminAuth,
-    { sessionId: 'session-1', packetId: 'packet-1', teamId: 'team-1', opensAtMs: 60_000, closesAtMs: 90_000 }),
-  { code: 'failed-precondition', message: /already started.*opening time/i })
-  assert.deepEqual(db.written, [])
-})
-
-// The admin form keeps times to the minute, so saving a new closing time sends the opening time without its seconds.
-test('accepts the opening time without its seconds after the team has started', async () => {
-  const db = memoryDb(assignedRecords({
-    'SC_ExamSessions/session-1': { packetId: 'packet-1', teamId: 'team-1', opensAt: new Date(125_500), closesAt: new Date(200_000) },
-    'SC_ExamAttempts/team-1': { sessionId: 'session-1', status: 'in_progress' }
-  }))
   await assignExamSession(db, examAdminAuth,
-    { sessionId: 'session-1', packetId: 'packet-1', teamId: 'team-1', opensAtMs: 120_000, closesAtMs: 300_000 })
-  assert.equal(db.records['SC_ExamSessions/session-1'].closesAt.getTime(), 300_000)
+    { sessionId: 'session-1', packetId: 'packet-1', teamId: 'team-1', opensAtMs: 60_000, closesAtMs: 90_000 })
+  assert.equal(db.records['SC_ExamSessions/session-1'].opensAt.getTime(), 60_000)
+  assert.equal(db.records['SC_ExamSessions/session-1'].closesAt.getTime(), 90_000)
 })
 
 test('blocks a packet change once the team has started, but still allows a new closing time', async () => {
