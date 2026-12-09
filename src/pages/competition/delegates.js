@@ -20,13 +20,26 @@ const TIMELINE = {
     // (= PRELIM_CASE_RELEASE di compe-manager.js)
     prelimOpen:     { date: new Date('2026-12-05T00:00:00+07:00'), label: '5 December 2026, 00.00 WIB' }, // 5 Desember 2026 00.00 WIB
     // Lewat dari ini, submission preliminary ditandai "LATE"
-    prelimDeadline: { date: new Date('2027-01-05T00:00:00+07:00'), label: '5 January 2027, 00.00 WIB' }, // 5 Januari 2027 00.00 WIB
+    prelimDeadline: { date: new Date('2027-01-05T23:59:59+07:00'), label: '5 January 2027, 23.59 WIB' }, // 5 Januari 2027 23.59 WIB
     // Leaderboard preliminary bisa dilihat peserta
     leaderboardOpen:{ date: new Date('2027-01-20T18:00:00+07:00'), label: 'January 20, 2027 at 6:00 PM (Jakarta Time, GMT+7)' }, //20 Januari 2027 18.00 WIB
     // Kartu & tab Final muncul di dashboard
     finalStageOpen: { date: new Date('2027-01-20T18:00:00+07:00') }, // 20 Januari 2027 18.00 WIB
     // Lewat dari ini, submission final ditandai "LATE"
     finalDeadline:  { date: new Date('2027-02-27T00:00:00+07:00') } //27 Februari 2027
+}
+
+// Deadline preliminary khusus per kompetisi (key = Team.competition). Kompetisi lain pakai TIMELINE.prelimDeadline.
+const PRELIM_DEADLINE_BY_COMPETITION = {
+    'well design': { date: new Date('2027-01-08T23:59:59+07:00'), label: '8 January 2027, 23.59 WIB' } // 8 Januari 2027 23.59 WIB
+}
+
+// Kompetisi tim yang sedang login, diisi setelah data tim dimuat
+let currentCompetition = null;
+
+function prelimDeadlineFor(competition) {
+    const key = String(competition || '').trim().toLowerCase();
+    return PRELIM_DEADLINE_BY_COMPETITION[key] || TIMELINE.prelimDeadline;
 }
 
 // Escape supaya data dari Firestore tidak dirender sebagai HTML
@@ -67,6 +80,7 @@ onAuthStateChanged(AUTH, async (user) => {
     }
 
     let userCompetition = (userData.userCompetition || null);
+    currentCompetition = userCompetition;
     let paymentStatus = (userData.paymentStatus || null);
     let prelimStatus = (userData.prelimstats || null);
     let PrelimOverdue = (userData.prelim_overdue || null);
@@ -550,7 +564,7 @@ onDOMReady(initDomBindings);
 // DEADLINE CHECK
 // =====================================
 function overdueStatus() {
-    const deadline = TIMELINE.prelimDeadline.date.getTime();
+    const deadline = prelimDeadlineFor(currentCompetition).date.getTime();
     if (Date.now() > deadline) {
         return "yes"
     } else {
