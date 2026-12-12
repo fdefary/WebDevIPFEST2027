@@ -1,6 +1,6 @@
 const NORMAL_START = Date.parse('2026-11-12T00:00:00+07:00');
 const LATE_START = Date.parse('2026-12-05T00:00:00+07:00');
-const REGISTRATION_CLOSE = Date.parse('2026-12-12T00:00:00+07:00');
+const REGISTRATION_CLOSE = Date.parse('2026-12-12T12:00:00+07:00');
 const COMPETITION_CLOSE = { 'smart competition': Date.parse('2026-12-09T00:00:00+07:00') };
 
 // Kloter registrasi. Key-nya disimpan di Team.payment_tier oleh Treasury.
