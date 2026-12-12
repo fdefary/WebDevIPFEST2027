@@ -1,10 +1,32 @@
 import { sendEmailVerification, signInWithEmailAndPassword, signOut } from 'firebase/auth'
 
 // Delegates with a saved team may sign in without a verified email until the end of
-// 11 December 2026 (WIB), the day before the Smart Competition exam. Verification
-// emails were unavailable for a while because the daily Firebase email quota ran out.
-export const EMAIL_VERIFICATION_GRACE_END = Date.parse('2026-12-12T00:00:00+07:00')
-export const EMAIL_VERIFICATION_DEADLINE_LABEL = '11 December 2026, 23:59 WIB'
+// 13 December 2026 (WIB). Verification emails were unavailable for a while because
+// the daily Firebase email quota ran out.
+export const EMAIL_VERIFICATION_GRACE_END = Date.parse('2026-12-14T00:00:00+07:00')
+export const EMAIL_VERIFICATION_DEADLINE_LABEL = '13 December 2026, 23:59 WIB'
+
+// Wait between two verification emails for one account, on the dashboard and the login page.
+export const RESEND_WAIT_SECONDS = 30
+const VERIFICATION_SENDER = 'noreply@ipfest-2027.firebaseapp.com'
+
+export function verificationSentMessage(email) {
+  const to = email ? ` to ${email}` : ''
+  return `Verification email sent${to}. Please check your Inbox and also your Spam (or Junk) folder. ` +
+    `It comes from ${VERIFICATION_SENDER} and can take a few minutes to arrive. ` +
+    'Open the link in the newest email to verify, then sign in again.'
+}
+
+export function verificationErrorMessage(error) {
+  if (error?.code === 'auth/too-many-requests') {
+    return `Too many requests for this account. Please wait ${RESEND_WAIT_SECONDS} seconds, then try again. ` +
+      'An earlier email may already be in your Inbox or Spam folder, so please check there first.'
+  }
+  if (error?.code === 'auth/quota-exceeded' || /quota/i.test(error?.message || '')) {
+    return 'The daily email limit has been reached. Please try again after 15:00 WIB or contact the committee.'
+  }
+  return 'Could not send the email. Please try again in a moment or contact the committee.'
+}
 
 export function emailVerificationRequired(now = new Date()) {
   return now.getTime() >= EMAIL_VERIFICATION_GRACE_END
@@ -17,21 +39,18 @@ export async function resendVerificationEmail(auth, email, password) {
     try {
       if (user.emailVerified) return 'Your email is already verified. You can sign in now.'
       await sendEmailVerification(user)
-      return 'Verification email sent. Please check your inbox and spam folder.'
+      return verificationSentMessage(user.email)
     } finally {
       await signOut(auth)
     }
   } catch (err) {
     console.error('Failed to resend verification email:', err)
-    if (err.code === 'auth/too-many-requests' || /quota/i.test(err.message || '')) {
-      throw new Error('Email sending is temporarily limited. Please try again later or contact the committee.')
-    }
-    throw new Error('Could not send the email. Please try again later.')
+    throw new Error(verificationErrorMessage(err))
   }
 }
 
 // Limit resends from the dashboard so the shared daily email quota is not used up.
-const RESEND_COOLDOWN_MS = 5 * 60 * 1000
+const RESEND_COOLDOWN_MS = RESEND_WAIT_SECONDS * 1000
 const RESEND_STORAGE_KEY = 'verification-email-sent-at'
 
 function lastResendAt() {
@@ -78,7 +97,7 @@ export function showVerificationReminder(user) {
     if (busy) return
     const waitMs = lastResendAt() + RESEND_COOLDOWN_MS - Date.now()
     if (waitMs > 0) {
-      status.textContent = `An email was sent recently. Please check your inbox and spam folder, or try again in ${Math.ceil(waitMs / 60000)} minute(s).`
+      status.textContent = `An email was just sent. Please check your Inbox and Spam folder, or wait ${Math.ceil(waitMs / 1000)} seconds to send another one.`
       return
     }
     busy = true
@@ -86,12 +105,10 @@ export function showVerificationReminder(user) {
     try {
       await sendEmailVerification(user)
       rememberResend()
-      status.textContent = 'Verification email sent. Please check your inbox and spam folder.'
+      status.textContent = verificationSentMessage(user.email)
     } catch (error) {
       console.error('Failed to send verification email:', error)
-      status.textContent = error?.code === 'auth/too-many-requests' || /quota/i.test(error?.message || '')
-        ? 'Email sending is temporarily limited. Please try again later.'
-        : 'Could not send the email. Please try again later.'
+      status.textContent = verificationErrorMessage(error)
     } finally {
       busy = false
     }

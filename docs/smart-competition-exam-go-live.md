@@ -200,7 +200,7 @@ Notes:
 
 - The exam does not check payment or registration status. Any assigned team can take it during its window, so **assign only approved teams**.
 - The exam no longer uses `SC_Selection`. If that list decided who qualifies, use it when assigning teams.
-- From 12 December 2026 (WIB) a team leader needs a verified email, as at the main login. The Smart Competition login (`loginsc.html`) turns an unverified leader away with a "resend verification email" link, and the exam Functions refuse unverified leaders even for a session that was already open. Staff accounts with a role are exempt. Before then, an unverified leader can still sign in. Teams that registered with a wrong or unreachable email must be fixed by the committee before the exam.
+- From 14 December 2026 (WIB) a team leader needs a verified email, as at the main login. The Smart Competition login (`loginsc.html`) turns an unverified leader away with a "resend verification email" link, and the exam Functions refuse unverified leaders even for a session that was already open. Staff accounts with a role are exempt. Before then, an unverified leader can still sign in. Teams that registered with a wrong or unreachable email must be fixed by the committee before the exam.
 
 ## 4. Release order
 
@@ -275,7 +275,7 @@ Use at least three test teams that submit at the same time (one exam time slot).
 | Admin signs in and reaches the exam admin page | |
 | Packet import, review, save, and preview, including images | |
 | Test teams sign in and see Start Test only during their window | |
-| A test team whose email is **not** verified is turned away at `loginsc.html` from 12 December, and "resend verification email" works. After verifying, it signs in | |
+| A test team whose email is **not** verified is turned away at `loginsc.html` from 14 December, and "resend verification email" works. After verifying, it signs in | |
 | Opening the exam page shows the Start screen, and no attempt exists until Start Exam is pressed | |
 | Start Exam reads "Getting ready…" and is locked until the page has warmed up the Functions (at most 15 seconds), then unlocks | |
 | Pressing Start as soon as it unlocks does not lose the first answer | |
