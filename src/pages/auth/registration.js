@@ -34,7 +34,7 @@ const teamMemberCondition = {
   "hackaton": [3]
 };
 
-const registrationClosedMessage = (competition) => `Registration is closed. The last day to register was ${competition === 'smart competition' ? 'December 8' : 'December 11'}, 2026.`;
+const registrationClosedMessage = (competition) => `Registration is closed. ${competition === 'smart competition' ? 'The last day to register was December 8, 2026.' : 'Registration closed on December 12, 2026 at 12:00 WIB.'}`;
 
 function generateTeamMemberOption(competition, container) {
   if (!container || !teamMemberCondition[competition]) return;

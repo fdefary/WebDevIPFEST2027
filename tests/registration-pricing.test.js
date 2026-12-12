@@ -9,8 +9,9 @@ test('registration prices switch at exact WIB midnight boundaries', () => {
   assert.equal(registrationPriceAt('2026-11-11T17:00:00.000Z').amount, 175000);
   assert.equal(registrationPriceAt('2026-12-04T16:59:59.999Z').amount, 175000);
   assert.equal(registrationPriceAt('2026-12-04T17:00:00.000Z').amount, 225000);
-  assert.equal(registrationPriceAt('2026-12-11T16:59:59.999Z').amount, 225000);
-  assert.equal(registrationPriceAt('2026-12-11T17:00:00.000Z'), null);
+  assert.equal(registrationPriceAt('2026-12-11T17:00:00.000Z').amount, 225000);
+  assert.equal(registrationPriceAt('2026-12-12T04:59:59.999Z').amount, 225000);
+  assert.equal(registrationPriceAt('2026-12-12T05:00:00.000Z'), null);
 });
 
 test('smart competition closes after December 8 23:59 WIB', () => {
