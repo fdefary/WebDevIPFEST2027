@@ -1,9 +1,11 @@
+import { RESEND_WAIT_SECONDS } from './email-verification.js'
+
 const alertContainer = document.querySelector("#alertContainer")
 
 // alert when users havent verified their email as they tried to login
 // onResend (optional): async () => string — sends a new verification email and returns a status message.
 export function emailNotVerified(onResend){
-	const COOLDOWN_SECONDS = 60
+	const COOLDOWN_SECONDS = RESEND_WAIT_SECONDS
 	const wrapper = document.createElement('div')
 	wrapper.dataset.verifyAlert = 'true'
 	wrapper.innerHTML = `
@@ -53,7 +55,7 @@ export function emailNotVerified(onResend){
 		try {
 			status.textContent = await onResend()
 		} catch (err) {
-			status.textContent = err?.message || 'Could not send the email. Please try again later.'
+			status.textContent = err?.message || 'Could not send the email. Please try again in a moment or contact the committee.'
 		}
 		busy = false
 		startCooldown()
