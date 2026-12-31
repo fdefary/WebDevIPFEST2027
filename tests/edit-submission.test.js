@@ -56,3 +56,18 @@ test('Edit My Submission opens the confirmation and reveals the upload form agai
   assert.equal(formRow.style.display, 'block')
   assert.equal(submitButton.disabled, false)
 })
+
+// A modal inside a positioned wrapper with a z-index is painted under the Bootstrap backdrop,
+// which sits on <body>: it shows, but the backdrop takes every click.
+test('dashboard modals sit directly in the body, outside every wrapper', () => {
+  for (const file of ['public/dashboard/delegates.html', 'public/dashboard/smart-competition/delegates.html']) {
+    const html = readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '')
+    const modals = [...html.matchAll(/<div class="modal fade" id="([^"]+)"/g)]
+    assert.ok(modals.length > 0, `${file} has no modals`)
+    for (const modal of modals) {
+      const before = html.slice(html.indexOf('<body'), modal.index)
+      const depth = before.match(/<div\b/g).length - before.match(/<\/div>/g).length
+      assert.equal(depth, 0, `${file}: #${modal[1]} is nested in ${depth} open <div>`)
+    }
+  }
+})
