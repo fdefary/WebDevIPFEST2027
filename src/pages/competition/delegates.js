@@ -845,7 +845,8 @@ function bindEditSubmission() {
     if (!editBtn || !confirmBtn || !modalEl) return;
 
     editBtn.addEventListener("click", () => {
-        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        // Halaman ini memuat Bootstrap 5.0.0, yang belum punya getOrCreateInstance
+        (bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl)).show();
     });
 
     confirmBtn.addEventListener("click", () => {
